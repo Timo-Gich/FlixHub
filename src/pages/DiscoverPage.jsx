@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import MovieCard from '../components/MovieCard';
@@ -14,6 +14,11 @@ import {
   selectDailyFeatured,
 } from '../services/discoverFeaturedService';
 import {
+  fetchGenreArtwork,
+  GENRE_ARTWORK_WEEK_MS,
+  getGenreArtworkWeek,
+} from '../services/genreArtworkService';
+import {
   discoverTitles,
   fetchGenres,
   fetchMovieDetails,
@@ -23,32 +28,7 @@ import {
   getBackdropUrl,
   getTrailerKey,
 } from '../services/tmdbService';
-
-const LANGUAGES = [
-  { name: 'English', code: 'en' },
-  { name: 'Korean', code: 'ko' },
-  { name: 'French', code: 'fr' },
-  { name: 'Spanish', code: 'es' },
-  { name: 'Japanese', code: 'ja' },
-  { name: 'Hindi', code: 'hi' },
-  { name: 'Chinese', code: 'zh' },
-  { name: 'Italian', code: 'it' },
-  { name: 'German', code: 'de' },
-  { name: 'Portuguese', code: 'pt' },
-  { name: 'Tamil', code: 'ta' },
-  { name: 'Turkish', code: 'tr' },
-  { name: 'Arabic', code: 'ar' },
-  { name: 'Russian', code: 'ru' },
-  { name: 'Thai', code: 'th' },
-  { name: 'Swedish', code: 'sv' },
-];
-
-const SORT_OPTIONS = [
-  { value: 'popularity.desc', label: 'Popularity' },
-  { value: 'vote_average.desc', label: 'Rating' },
-  { value: 'release_date.desc', label: 'Release date' },
-  { value: 'original_title.asc', label: 'Title A–Z' },
-];
+import { getGenreArtwork, slugifyGenre } from '../data/genreVisuals';
 
 const SURPRISE_STORAGE_KEY = 'flixhub.discoverSurprise';
 
@@ -94,220 +74,6 @@ async function fetchLowkeyTitles() {
     (item.vote_average ?? 0) >= 7
     && (item.vote_count ?? 0) >= 150
     && (item.popularity ?? Infinity) <= 35);
-}
-
-function DiscoverResults({
-  mediaType,
-  genreId,
-  languageCode,
-  yearFrom,
-  yearTo,
-  minRating,
-  sortBy,
-}) {
-  const [results, setResults] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState(null);
-  const [hasMore, setHasMore] = useState(true);
-  const [retryCount, setRetryCount] = useState(0);
-  const pageRef = useRef(1);
-  const loadingRef = useRef(false);
-  const sentinelRef = useRef(null);
-  const filtersRef = useRef({});
-  const yearRangeInvalid = Boolean(yearFrom && yearTo && Number(yearFrom) > Number(yearTo));
-  const dateField = mediaType === 'tv' ? 'first_air_date' : 'primary_release_date';
-
-  filtersRef.current = {
-    ...(genreId ? { with_genres: genreId } : {}),
-    ...(languageCode ? { with_original_language: languageCode } : {}),
-    ...(yearFrom && !yearRangeInvalid ? { [`${dateField}.gte`]: `${yearFrom}-01-01` } : {}),
-    ...(yearTo && !yearRangeInvalid ? { [`${dateField}.lte`]: `${yearTo}-12-31` } : {}),
-    ...(minRating ? { 'vote_average.gte': minRating } : {}),
-    sort_by: sortBy === 'release_date.desc'
-      ? `${dateField}.desc`
-      : sortBy === 'original_title.asc'
-        ? `${mediaType === 'tv' ? 'name' : 'original_title'}.asc`
-        : sortBy,
-  };
-
-  const loadMore = useCallback(async () => {
-    if (loadingRef.current || !hasMore || yearRangeInvalid) return;
-    loadingRef.current = true;
-    setLoadingMore(true);
-    setError(null);
-    const page = pageRef.current + 1;
-
-    try {
-      const response = await discoverTitles(mediaType, filtersRef.current, { page });
-      setResults((current) => {
-        const seen = new Set(current.map((item) => `${mediaType}-${item.id}`));
-        const nextResults = (response.results ?? [])
-          .filter((item) => {
-            const key = `${mediaType}-${item.id}`;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          })
-          .map((item) => ({ ...item, media_type: mediaType }));
-        return [...current, ...nextResults];
-      });
-      pageRef.current = page;
-      setHasMore(page < Math.min(response.total_pages ?? page, 500));
-    } catch (requestError) {
-      setError(requestError);
-    } finally {
-      loadingRef.current = false;
-      setLoadingMore(false);
-    }
-  }, [hasMore, mediaType, yearRangeInvalid]);
-
-  useEffect(() => {
-    let active = true;
-    pageRef.current = 1;
-    setResults([]);
-    setLoading(true);
-    setLoadingMore(false);
-    setError(null);
-    setHasMore(true);
-
-    if (yearRangeInvalid) {
-      setLoading(false);
-      setHasMore(false);
-      return () => {
-        active = false;
-      };
-    }
-
-    loadingRef.current = true;
-    discoverTitles(mediaType, filtersRef.current, { page: 1 })
-      .then((response) => {
-        if (!active) return;
-        const seen = new Set();
-        const firstPage = (response.results ?? [])
-          .filter((item) => {
-            const key = `${mediaType}-${item.id}`;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          })
-          .map((item) => ({ ...item, media_type: mediaType }));
-        setResults(firstPage);
-        setHasMore(1 < Math.min(response.total_pages ?? 1, 500));
-      })
-      .catch((requestError) => {
-        if (active) setError(requestError);
-      })
-      .finally(() => {
-        if (!active) return;
-        loadingRef.current = false;
-        setLoading(false);
-      });
-
-    return () => {
-      active = false;
-      loadingRef.current = false;
-    };
-  }, [
-    genreId,
-    languageCode,
-    mediaType,
-    minRating,
-    retryCount,
-    sortBy,
-    yearFrom,
-    yearRangeInvalid,
-    yearTo,
-  ]);
-
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (!sentinel || !hasMore || loading || loadingMore || error) return undefined;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) loadMore();
-      },
-      { rootMargin: '500px' },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [error, hasMore, loadMore, loading, loadingMore]);
-
-  const retry = () => {
-    if (results.length === 0) {
-      setError(null);
-      setRetryCount((count) => count + 1);
-      return;
-    }
-    loadMore();
-  };
-
-  return (
-    <section aria-label="Discover results" aria-live="polite">
-      {loading && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-          {Array.from({ length: 12 }).map((_, index) => (
-            <div key={index} className="aspect-[2/3] animate-pulse rounded-md bg-ink-raised" />
-          ))}
-        </div>
-      )}
-
-      {!loading && yearRangeInvalid && (
-        <p className="rounded-xl border border-ink-border bg-ink-soft px-4 py-8 text-center text-sm text-muted">
-          The start year must be earlier than or equal to the end year.
-        </p>
-      )}
-
-      {!loading && !yearRangeInvalid && results.length === 0 && !error && (
-        <p className="rounded-xl border border-ink-border bg-ink-soft px-4 py-10 text-center text-sm text-muted">
-          No titles found for these filters.
-        </p>
-      )}
-
-      {results.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-          {results.map((movie) => (
-            <MovieCard key={`${mediaType}-${movie.id}`} movie={movie} />
-          ))}
-        </div>
-      )}
-
-      {error && (
-        <div className="my-8 rounded-xl border border-brand/30 bg-brand/5 px-4 py-6 text-center">
-          <p className="mb-2 font-semibold text-white">We couldn’t load more titles.</p>
-          <p className="mx-auto mb-4 max-w-lg text-sm text-muted">{error.message}</p>
-          <button
-            type="button"
-            onClick={retry}
-            className="rounded-md bg-brand px-5 py-2 text-sm font-bold text-white transition hover:bg-brand-dark"
-          >
-            Try again
-          </button>
-        </div>
-      )}
-
-      {hasMore && !yearRangeInvalid && (
-        <div ref={sentinelRef} className="h-8" aria-hidden="true" />
-      )}
-      {!loading && hasMore && !yearRangeInvalid && !error && (
-        <div className="flex flex-col items-center gap-3 py-6">
-          {loadingMore && <p className="text-sm text-muted" role="status">Loading more titles…</p>}
-          <button
-            type="button"
-            onClick={loadMore}
-            disabled={loadingMore}
-            className="rounded-full border border-ink-border px-5 py-2 text-sm font-semibold text-muted
-                       transition hover:border-brand hover:text-white disabled:cursor-wait disabled:opacity-60"
-          >
-            {loadingMore ? 'Loading…' : 'Load more'}
-          </button>
-        </div>
-      )}
-      {!loading && !hasMore && results.length > 0 && (
-        <p className="py-8 text-center text-sm text-muted">You’re all caught up.</p>
-      )}
-    </section>
-  );
 }
 
 function FeaturePanel({
@@ -451,25 +217,94 @@ function FeaturePanel({
   );
 }
 
+function GenreCard({ genre, mediaType, index, to, artworkWeek }) {
+  const cardRef = useRef(null);
+  const [nearViewport, setNearViewport] = useState(false);
+  const { data: selectedArtwork, error: artworkError } = useMovieData(
+    () => (nearViewport
+      ? fetchGenreArtwork(mediaType, genre.id, artworkWeek)
+      : Promise.resolve(null)),
+    [nearViewport, mediaType, genre.id, artworkWeek],
+  );
+  const artwork = selectedArtwork ?? getGenreArtwork(genre, index, mediaType);
+
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card) return undefined;
+    if (typeof IntersectionObserver === 'undefined') {
+      setNearViewport(true);
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setNearViewport(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: '500px' });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (artworkError) {
+      console.error(`Unable to load artwork for the ${genre.name} genre.`, artworkError);
+    }
+  }, [artworkError, genre.name]);
+
+  return (
+    <Link
+      ref={cardRef}
+      to={to}
+      className="group relative isolate aspect-[4/3] overflow-hidden rounded-xl border border-white/10 bg-ink-raised
+                 transition duration-300 hover:border-brand/70 focus-visible:outline-none
+                 focus-visible:ring-2 focus-visible:ring-brand sm:aspect-[5/4]"
+      aria-label={`Browse ${genre.name}`}
+    >
+      <img
+        src={artwork}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-110"
+      />
+      <span className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/25 to-black/5 transition-colors duration-300 group-hover:from-black/90" />
+      <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 sm:p-4">
+        <span className="min-w-0">
+          <span className="block font-display text-lg font-semibold leading-tight text-white text-shadow-hero sm:text-xl">
+            {genre.name}
+          </span>
+          <span className="mt-1 block text-[10px] font-bold uppercase tracking-[0.16em] text-white/65 sm:text-[11px]">
+            Explore collection
+          </span>
+        </span>
+        <span
+          className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/40
+                     text-white transition duration-300 group-hover:border-brand group-hover:bg-brand"
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </span>
+      </span>
+    </Link>
+  );
+}
+
 export default function DiscoverPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const location = useLocation();
   const { loading: authLoading, user } = useAuth();
   const { history, watchLater, syncing } = useLibrary();
   const featuredScope = user?.id ?? 'guest';
   const [dayKey, setDayKey] = useState(getDiscoverDayKey);
+  const [artworkWeek, setArtworkWeek] = useState(getGenreArtworkWeek);
   const [featuredState, setFeaturedState] = useState(() => {
     const selection = readDailyFeatured(dayKey, featuredScope);
     return { selection, loading: !selection, error: null, scope: featuredScope, day: dayKey };
   });
   const [featuredRetry, setFeaturedRetry] = useState(0);
-  const [mediaType, setMediaType] = useState('movie');
-  const [genreId, setGenreId] = useState('');
-  const [languageCode, setLanguageCode] = useState(() => searchParams.get('language') ?? '');
-  const [yearFrom, setYearFrom] = useState('');
-  const [yearTo, setYearTo] = useState('');
-  const [minRating, setMinRating] = useState('');
-  const [sortBy, setSortBy] = useState('popularity.desc');
   const [surprise, setSurprise] = useState(readSavedSurprise);
   const [surpriseLoading, setSurpriseLoading] = useState(false);
   const [surpriseError, setSurpriseError] = useState('');
@@ -492,9 +327,25 @@ export default function DiscoverPage() {
   } = useMovieData(async () => {
     const [movies, shows] = await Promise.all([fetchGenres('movie'), fetchGenres('tv')]);
     return { movie: movies.genres ?? [], tv: shows.genres ?? [] };
-  }, []);
-  const genres = genreData?.[mediaType] ?? [];
-  const selectedGenre = genres.find((genre) => String(genre.id) === genreId);
+  }, [], { cacheKey: 'flixhub.discover.genres' });
+  const preferredMediaType = searchParams.get('type') === 'tv' ? 'tv' : 'movie';
+  const genreCards = useMemo(() => {
+    if (!genreData) return [];
+    const genresBySlug = new Map();
+    const preferredGenres = genreData[preferredMediaType] ?? [];
+    const otherMediaType = preferredMediaType === 'tv' ? 'movie' : 'tv';
+    const otherGenres = genreData[otherMediaType] ?? [];
+
+    const addGenres = (items, mediaType) => items.forEach((genre) => {
+      const slug = slugifyGenre(genre.name);
+      if (!genresBySlug.has(slug)) genresBySlug.set(slug, { genre, mediaType });
+    });
+    addGenres(preferredGenres, preferredMediaType);
+    addGenres(otherGenres, otherMediaType);
+
+    return [...genresBySlug.values()].sort((first, second) =>
+      first.genre.name.localeCompare(second.genre.name));
+  }, [genreData, preferredMediaType]);
 
   useEffect(() => {
     const now = new Date();
@@ -502,6 +353,15 @@ export default function DiscoverPage() {
     const timer = setTimeout(() => setDayKey(getDiscoverDayKey()), nextDay.getTime() - now.getTime());
     return () => clearTimeout(timer);
   }, [dayKey]);
+
+  useEffect(() => {
+    const nextWeek = (artworkWeek + 1) * GENRE_ARTWORK_WEEK_MS;
+    const timer = setTimeout(
+      () => setArtworkWeek(getGenreArtworkWeek()),
+      Math.max(0, nextWeek - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [artworkWeek]);
 
   useEffect(() => {
     const saved = readDailyFeatured(dayKey, featuredScope);
@@ -577,22 +437,11 @@ export default function DiscoverPage() {
     || featuredState.loading
     || (!activeFeatured && !featuredError);
   const retryFeatured = () => setFeaturedRetry((attempt) => attempt + 1);
-  const updateLanguage = (code) => {
-    setLanguageCode(code);
-    const nextParams = new URLSearchParams(searchParams);
-    if (code) nextParams.set('language', code);
-    else nextParams.delete('language');
-    nextParams.delete('tab');
-    setSearchParams(nextParams);
-  };
-
-  const clearFilters = () => {
-    setGenreId('');
-    updateLanguage('');
-    setYearFrom('');
-    setYearTo('');
-    setMinRating('');
-    setSortBy('popularity.desc');
+  const genreLink = ({ genre, mediaType }) => {
+    const params = new URLSearchParams(searchParams);
+    params.delete('type');
+    const query = params.toString();
+    return `/discover/genre/${mediaType}/${slugifyGenre(genre.name)}${query ? `?${query}` : ''}`;
   };
 
   const chooseSurprise = async () => {
@@ -631,29 +480,6 @@ export default function DiscoverPage() {
       setSurpriseLoading(false);
     }
   };
-
-  const activeFilters = [
-    ...(selectedGenre ? [{
-      label: `Genre: ${selectedGenre.name}`,
-      clear: () => setGenreId(''),
-    }] : []),
-    ...(languageCode ? [{
-      label: `Language: ${LANGUAGES.find((item) => item.code === languageCode)?.name ?? languageCode}`,
-      clear: () => updateLanguage(''),
-    }] : []),
-    ...(yearFrom || yearTo ? [{
-      label: `Years: ${yearFrom || 'Any'}–${yearTo || 'Any'}`,
-      clear: () => { setYearFrom(''); setYearTo(''); },
-    }] : []),
-    ...(minRating ? [{
-      label: `Rating: ${minRating}+`,
-      clear: () => setMinRating(''),
-    }] : []),
-    ...(sortBy !== 'popularity.desc' ? [{
-      label: `Sort: ${SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? sortBy}`,
-      clear: () => setSortBy('popularity.desc'),
-    }] : []),
-  ];
 
   return (
     <div className="min-h-screen bg-ink text-foreground">
@@ -731,122 +557,18 @@ export default function DiscoverPage() {
           )}
         </section>
 
-        <section id="discover-filters" className="mb-10 scroll-mt-24" aria-labelledby="genre-heading">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <SectionHeading as="h2" className="text-lg md:text-xl" id="genre-heading">
-                Explore & filter
-              </SectionHeading>
-              <p className="mt-2 text-sm text-muted">Combine a genre, language, release period and rating.</p>
-            </div>
-            {activeFilters.length > 0 && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="rounded-full border border-ink-border px-4 py-2 text-sm font-semibold text-muted
-                           transition hover:border-brand hover:text-white"
-              >
-                Clear all
-              </button>
-            )}
-          </div>
-
-          <div className="mb-5 flex flex-wrap items-center gap-3">
-            <div className="inline-flex rounded-full border border-ink-border bg-ink-soft p-1" aria-label="Content type">
-              {[
-                { id: 'movie', label: 'Movies' },
-                { id: 'tv', label: 'TV Shows' },
-              ].map((type) => (
-                <button
-                  key={type.id}
-                  type="button"
-                  aria-pressed={mediaType === type.id}
-                  onClick={() => {
-                    setMediaType(type.id);
-                    setGenreId('');
-                  }}
-                  className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
-                    mediaType === type.id ? 'bg-brand text-white shadow' : 'text-muted hover:text-white'
-                  }`}
-                >
-                  {type.label}
-                </button>
-              ))}
-            </div>
-
-            <label className="flex flex-wrap items-center gap-2 text-sm text-muted">
-              <span className="font-semibold text-white">Language</span>
-              <select
-                value={languageCode}
-                onChange={(event) => updateLanguage(event.target.value)}
-                className="min-w-36 rounded-full border border-ink-border bg-ink-soft px-4 py-2.5 text-sm text-white outline-none transition focus:border-brand"
-              >
-                <option value="">All languages</option>
-                {LANGUAGES.map((language) => (
-                  <option key={language.code} value={language.code}>
-                    {language.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <span className="font-semibold text-white">Min rating</span>
-              <select
-                value={minRating}
-                onChange={(event) => setMinRating(event.target.value)}
-                className="rounded-full border border-ink-border bg-ink-soft px-4 py-2.5 text-sm text-white outline-none transition focus:border-brand"
-              >
-                <option value="">Any</option>
-                {[5, 6, 7, 8, 9].map((rating) => <option key={rating} value={rating}>{rating}+</option>)}
-              </select>
-            </label>
-
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <span className="font-semibold text-white">Sort</span>
-              <select
-                value={sortBy}
-                onChange={(event) => setSortBy(event.target.value)}
-                className="rounded-full border border-ink-border bg-ink-soft px-4 py-2.5 text-sm text-white outline-none transition focus:border-brand"
-              >
-                {SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            </label>
-
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-semibold text-white">Years</span>
-              <label>
-                <span className="sr-only">From year</span>
-                <input
-                  type="number"
-                  min="1900"
-                  max={new Date().getFullYear()}
-                  placeholder="From"
-                  value={yearFrom}
-                  onChange={(event) => setYearFrom(event.target.value)}
-                  className="w-24 rounded-full border border-ink-border bg-ink-soft px-3 py-2.5 text-white outline-none placeholder:text-muted focus:border-brand"
-                />
-              </label>
-              <span className="text-muted">–</span>
-              <label>
-                <span className="sr-only">To year</span>
-                <input
-                  type="number"
-                  min="1900"
-                  max={new Date().getFullYear()}
-                  placeholder="To"
-                  value={yearTo}
-                  onChange={(event) => setYearTo(event.target.value)}
-                  className="w-24 rounded-full border border-ink-border bg-ink-soft px-3 py-2.5 text-white outline-none placeholder:text-muted focus:border-brand"
-                />
-              </label>
-            </div>
+        <section id="discover-genres" className="mb-10 scroll-mt-24" aria-labelledby="genre-heading">
+          <div className="mb-5">
+            <SectionHeading as="h2" className="text-lg md:text-xl" id="genre-heading">
+              Explore by genre
+            </SectionHeading>
+            <p className="mt-2 text-sm text-muted">Choose a movie or TV collection to start exploring.</p>
           </div>
 
           {genresLoading && (
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
               {Array.from({ length: 10 }).map((_, index) => (
-                <div key={index} className="h-10 w-24 animate-pulse rounded-full bg-ink-raised" />
+                <div key={index} className="aspect-[4/3] animate-pulse rounded-xl bg-ink-raised sm:aspect-[5/4]" />
               ))}
             </div>
           )}
@@ -863,71 +585,20 @@ export default function DiscoverPage() {
             </div>
           )}
           {!genresLoading && !genresError && (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                aria-pressed={!genreId}
-                onClick={() => setGenreId('')}
-                className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                  !genreId
-                    ? 'border-brand bg-brand text-white'
-                    : 'border-ink-border bg-ink-soft text-muted hover:border-brand/60 hover:text-white'
-                }`}
-              >
-                All genres
-              </button>
-              {genres.map((genre) => (
-                <button
-                  key={genre.id}
-                  type="button"
-                  aria-pressed={genreId === String(genre.id)}
-                  onClick={() => setGenreId((current) => current === String(genre.id) ? '' : String(genre.id))}
-                  className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                    genreId === String(genre.id)
-                      ? 'border-brand bg-brand text-white'
-                      : 'border-ink-border bg-ink-soft text-muted hover:border-brand/60 hover:text-white'
-                  }`}
-                >
-                  {genre.name}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {activeFilters.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2" aria-label="Applied filters">
-              {activeFilters.map((filter) => (
-                <button
-                  key={filter.label}
-                  type="button"
-                  onClick={filter.clear}
-                  aria-label={`Remove ${filter.label} filter`}
-                  className="inline-flex items-center gap-2 rounded-full border border-brand/40 bg-brand/10 px-3 py-1.5
-                             text-xs font-semibold text-white transition hover:bg-brand/25"
-                >
-                  {filter.label} <span aria-hidden="true">×</span>
-                </button>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+              {genreCards.map((item, index) => (
+                <GenreCard
+                  key={`${item.mediaType}-${item.genre.id}`}
+                  genre={item.genre}
+                  mediaType={item.mediaType}
+                  index={index}
+                  artworkWeek={artworkWeek}
+                  to={genreLink(item)}
+                />
               ))}
             </div>
           )}
         </section>
-
-        <div className="mb-5">
-          <SectionHeading as="h2" className="text-lg md:text-xl">
-            {selectedGenre?.name || 'Browse'}{languageCode ? ` · ${LANGUAGES.find((item) => item.code === languageCode)?.name ?? languageCode}` : ''}
-            {' · '}{mediaType === 'tv' ? 'TV Shows' : 'Movies'}
-          </SectionHeading>
-        </div>
-        <DiscoverResults
-          key={`${mediaType}-${genreId}-${languageCode}-${yearFrom}-${yearTo}-${minRating}-${sortBy}`}
-          mediaType={mediaType}
-          genreId={genreId}
-          languageCode={languageCode}
-          yearFrom={yearFrom}
-          yearTo={yearTo}
-          minRating={minRating}
-          sortBy={sortBy}
-        />
 
       </main>
     </div>

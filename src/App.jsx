@@ -23,6 +23,7 @@ import LoginPage from './pages/LoginPage';
 import AuthCallback from './pages/AuthCallback';
 import AccountPage from './pages/AccountPage';
 import DiscoverPage from './pages/DiscoverPage';
+import GenrePage from './pages/GenrePage';
 
 // Live TV pages are loaded on demand so the heavy Vidstack player stays out of
 // the initial bundle for the movies/series browsing routes.
@@ -113,6 +114,7 @@ export default function App() {
         <Route path="/movies" element={<MoviesPage />} />
         <Route path="/series" element={<SeriesPage />} />
         <Route path="/new-popular" element={<NewAndPopularPage />} />
+        <Route path="/discover/genre/:mediaType/:genreSlug" element={<GenrePage />} />
         <Route path="/discover" element={<DiscoverPage />} />
         <Route path="/live" element={<LiveTVPage />} />
         <Route path="/live/daddylive" element={<LiveTVPage key="daddylive" initialSource="daddylive" />} />

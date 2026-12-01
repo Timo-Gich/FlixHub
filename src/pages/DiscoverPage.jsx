@@ -566,7 +566,7 @@ export default function DiscoverPage() {
           </div>
 
           {genresLoading && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
               {Array.from({ length: 10 }).map((_, index) => (
                 <div key={index} className="aspect-[4/3] animate-pulse rounded-xl bg-ink-raised sm:aspect-[5/4]" />
               ))}
@@ -585,7 +585,7 @@ export default function DiscoverPage() {
             </div>
           )}
           {!genresLoading && !genresError && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
               {genreCards.map((item, index) => (
                 <GenreCard
                   key={`${item.mediaType}-${item.genre.id}`}

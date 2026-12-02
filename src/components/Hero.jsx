@@ -118,31 +118,6 @@ export default function Hero() {
 
   const markBackdropBroken = (id) => setBrokenBackdrops((prev) => ({ ...prev, [id]: true }));
 
-  // Preload the active and next background so CSS background failures can use
-  // the existing per-slide gradient fallback.
-  useEffect(() => {
-    if (!slideCount) return undefined;
-    const indices = [safeActive, (safeActive + 1) % slideCount];
-    const images = indices
-      .map((index) => slides[index])
-      .filter(Boolean)
-      .map((movie) => {
-        const url = getBackdropUrl(movie.backdrop_path, 1280);
-        if (!url || brokenBackdrops[movie.id]) return null;
-        const image = new Image();
-        image.onerror = () => markBackdropBroken(movie.id);
-        image.src = url;
-        return image;
-      })
-      .filter(Boolean);
-
-    return () => {
-      images.forEach((image) => {
-        image.onerror = null;
-      });
-    };
-  }, [safeActive, slideCount, brokenBackdrops]);
-
   // If a cached logo image fails to decode/load, drop it and fall back to text.
   const markLogoBroken = (movie) => {
     setTitleLogos((prev) =>
@@ -225,6 +200,9 @@ export default function Hero() {
           const slideIndex = i === slideCount ? 0 : i;
           const isActive = i === trackIndex;
           const backdrop = brokenBackdrops[movie.id] ? null : getBackdropUrl(movie.backdrop_path, 1280);
+          const originalBackdrop = backdrop
+            ? getBackdropUrl(movie.backdrop_path, 'original')
+            : null;
           const rating = formatRating(movie.vote_average);
           const year = formatYear(movie.release_date ?? movie.first_air_date);
           const title = movie.title || movie.name || 'Untitled';
@@ -238,18 +216,38 @@ export default function Hero() {
               onClick={() => {
                 if (isActive) navigate(watchUrl(movie));
               }}
-              style={{ '--hero': backdrop ? `url("${backdrop}")` : undefined }}
               className={`relative h-full w-full shrink-0 overflow-hidden ${
                 isActive ? 'cursor-pointer' : 'pointer-events-none'
               }`}
             >
-              <div
-                aria-hidden="true"
-                style={backdrop ? { backgroundImage: 'var(--hero)' } : undefined}
-                className={`absolute inset-0 bg-cover bg-center ${
-                  backdrop ? '' : `bg-gradient-to-br ${gradients[slideIndex % gradients.length]}`
-                }`}
-              />
+              {backdrop ? (
+                <picture className="absolute inset-0">
+                  {originalBackdrop && (
+                    <source
+                      media="(min-width: 1440px) and (min-resolution: 1.5dppx)"
+                      srcSet={originalBackdrop}
+                    />
+                  )}
+                  <img
+                    src={backdrop}
+                    alt=""
+                    aria-hidden="true"
+                    loading={
+                      isActive || i === (safeActive + 1) % slideCount || i === slideCount
+                        ? 'eager'
+                        : 'lazy'
+                    }
+                    decoding="async"
+                    onError={() => markBackdropBroken(movie.id)}
+                    className="h-full w-full object-cover object-center"
+                  />
+                </picture>
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className={`absolute inset-0 bg-gradient-to-br ${gradients[slideIndex % gradients.length]}`}
+                />
+              )}
 
               {/* Keep the artwork bright, with stronger shading only behind the content. */}
               <div className="absolute inset-0 z-10 bg-gradient-to-r from-ink/25 via-ink/10 to-transparent" aria-hidden="true" />

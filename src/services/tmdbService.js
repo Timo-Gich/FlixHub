@@ -364,7 +364,7 @@ export function fetchMediaImages(mediaType, id) {
 /**
  * Builds a TMDb image URL for a given path and width, or null when absent.
  * @param {string|null} [path]  e.g. "/abc123.jpg"
- * @param {number} [width]      available widths vary by type (poster/backdrop)
+ * @param {number|'original'} [width] available widths vary by type (poster/backdrop)
  * @returns {string|null}
  */
 export function getImageUrl(path, width = 342) {
@@ -382,8 +382,11 @@ export function getProfileUrl(path, width = 185) {
   return getImageUrl(path, width);
 }
 
-/** Wide cinematic backdrop (16:9 landscape). */
+/** Wide cinematic backdrop (16:9 landscape); supports TMDb's original size. */
 export function getBackdropUrl(path, width = 1280) {
+  if (width === 'original') {
+    return path ? `${IMAGE_BASE_URL}/original${path}` : null;
+  }
   return getImageUrl(path, width);
 }
 

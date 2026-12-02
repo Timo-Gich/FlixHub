@@ -30,47 +30,49 @@ export default function HomePage() {
       <main>
         <Hero />
 
-        {continueWatching.length > 0 && (
-          <section aria-label="Continue Watching" className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-8">
-            <SectionHeading className="mb-4 text-xl md:text-2xl">Continue Watching</SectionHeading>
-            <HorizontalScrollRail
-              label="Continue Watching"
-              contentLength={continueWatching.length}
-              className="scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 py-8 sm:-mx-8 sm:px-8"
-            >
-              {continueWatching.map((entry) => {
-                const dur = entry.durationSeconds || 0;
-                const progress = dur > 0 ? Math.min((entry.progressSeconds || 0) / dur, 1) : null;
-                const isTv = entry.type === 'tv';
-                const meta = isTv ? `S${entry.season} E${entry.episode}` : null;
-                // Resume by deep-linking to the detail page at the exact season
-                // and episode the user left off on (movies just go to /movie/:id).
-                const resumeTo =
-                  isTv && entry.season != null
-                    ? `/tv/${entry.movie.id}?season=${entry.season}${entry.episode != null ? `&episode=${entry.episode}` : ''}`
-                    : undefined;
-                return (
-                  <div key={`${entry.type || entry.movie.media_type || 'movie'}-${entry.movie.id}`} className="w-[150px] shrink-0 snap-start sm:w-[180px]">
-                    <MovieCard
-                      movie={entry.movie}
-                      progress={progress}
-                      to={resumeTo}
-                      meta={meta}
-                    />
-                  </div>
-                );
-              })}
-            </HorizontalScrollRail>
-          </section>
-        )}
+        <div className="relative z-10 -mt-8">
+          {continueWatching.length > 0 && (
+            <section aria-label="Continue Watching" className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-8">
+              <SectionHeading className="mb-4 text-xl md:text-2xl">Continue Watching</SectionHeading>
+              <HorizontalScrollRail
+                label="Continue Watching"
+                contentLength={continueWatching.length}
+                className="scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 sm:-mx-8 sm:px-8"
+              >
+                {continueWatching.map((entry) => {
+                  const dur = entry.durationSeconds || 0;
+                  const progress = dur > 0 ? Math.min((entry.progressSeconds || 0) / dur, 1) : null;
+                  const isTv = entry.type === 'tv';
+                  const meta = isTv ? `S${entry.season} E${entry.episode}` : null;
+                  // Resume by deep-linking to the detail page at the exact season
+                  // and episode the user left off on (movies just go to /movie/:id).
+                  const resumeTo =
+                    isTv && entry.season != null
+                      ? `/tv/${entry.movie.id}?season=${entry.season}${entry.episode != null ? `&episode=${entry.episode}` : ''}`
+                      : undefined;
+                  return (
+                    <div key={`${entry.type || entry.movie.media_type || 'movie'}-${entry.movie.id}`} className="w-[150px] shrink-0 snap-start sm:w-[180px]">
+                      <MovieCard
+                        movie={entry.movie}
+                        progress={progress}
+                        to={resumeTo}
+                        meta={meta}
+                      />
+                    </div>
+                  );
+                })}
+              </HorizontalScrollRail>
+            </section>
+          )}
 
-        <MovieRow title="Trending Now" fetcher={() => fetchTrendingMovies()} />
-        <MovieRow title="Popular on FlixHub" fetcher={() => fetchPopularMovies()} />
-        <MovieRow
-          title="Explore Korean Cinema"
-          titleTo="/discover?language=ko"
-          fetcher={() => discoverTitles('movie', { with_original_language: 'ko' })}
-        />
+          <MovieRow title="Trending Now" fetcher={() => fetchTrendingMovies()} horizontal />
+          <MovieRow title="Popular on FlixHub" fetcher={() => fetchPopularMovies()} />
+          <MovieRow
+            title="Explore Korean Cinema"
+            titleTo="/discover?language=ko"
+            fetcher={() => discoverTitles('movie', { with_original_language: 'ko' })}
+          />
+        </div>
       </main>
 
       <Footer />

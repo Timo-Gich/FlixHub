@@ -255,6 +255,7 @@ export default function Hero() {
               <div className="absolute inset-0 z-10 bg-gradient-to-r from-ink/25 via-ink/10 to-transparent" aria-hidden="true" />
               <div className="absolute inset-0 z-10 bg-gradient-to-t from-black/80 via-black/20 to-transparent" aria-hidden="true" />
               <div className="absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-ink/15 to-transparent" aria-hidden="true" />
+              <div className="absolute inset-x-0 bottom-0 z-10 h-56 bg-gradient-to-b from-transparent via-ink/70 to-ink sm:h-72" aria-hidden="true" />
 
               {/* Content — rendered for the active slide only */}
               {isActive && (

@@ -1,18 +1,19 @@
 import MovieCard from './MovieCard';
 import SectionHeading from './SectionHeading';
+import HorizontalScrollRail from './HorizontalScrollRail';
 import { useMovieData } from '../hooks/useMovieData';
 import { Link } from 'react-router-dom';
 
 /**
  * A titled content row that fetches its own data via a TMDb service function.
- * Renders a responsive grid (2 → 6 columns) with graceful loading skeletons,
+ * Renders a responsive grid or horizontal rail with graceful loading skeletons,
  * error retry and empty states.
  * Props:
  *   - title  : heading for the row
  *   - fetcher: async function returning a TMDb paged response ({ results })
  *   - movies : optional static list of movie objects (bypasses fetching)
  */
-export default function MovieRow({ title, fetcher, movies: staticMovies, titleTo }) {
+export default function MovieRow({ title, fetcher, movies: staticMovies, titleTo, horizontal = false }) {
   const { data, loading, error, reload } = useMovieData(
     staticMovies ? () => Promise.resolve({ results: [] }) : fetcher,
     [title],
@@ -34,13 +35,25 @@ export default function MovieRow({ title, fetcher, movies: staticMovies, titleTo
         <SectionHeading className="mb-4 text-xl md:text-2xl">{title}</SectionHeading>
       )}
 
-      {isLoading && (
+      {isLoading && (horizontal ? (
+        <HorizontalScrollRail
+          label={title}
+          contentLength={6}
+          className="scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 sm:-mx-8 sm:px-8"
+        >
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="w-[150px] shrink-0 snap-start sm:w-[180px]">
+              <div className="aspect-[2/3] animate-pulse rounded-md bg-ink-raised" />
+            </div>
+          ))}
+        </HorizontalScrollRail>
+      ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="aspect-[2/3] animate-pulse rounded-md bg-ink-raised" />
           ))}
         </div>
-      )}
+      ))}
 
       {hasError && (
         <div className="rounded-md border border-brand/30 bg-brand/5 px-4 py-6 text-center">
@@ -63,6 +76,18 @@ export default function MovieRow({ title, fetcher, movies: staticMovies, titleTo
         <>
           {items.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted">No titles to show yet.</p>
+          ) : horizontal ? (
+            <HorizontalScrollRail
+              label={title}
+              contentLength={items.length}
+              className="scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 sm:-mx-8 sm:px-8"
+            >
+              {items.map((movie, i) => (
+                <div key={`${title}-${movie.id ?? i}`} className="w-[150px] shrink-0 snap-start sm:w-[180px]">
+                  <MovieCard movie={movie} index={i + 1} />
+                </div>
+              ))}
+            </HorizontalScrollRail>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {items.map((movie, i) => (

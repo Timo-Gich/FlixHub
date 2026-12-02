@@ -24,7 +24,11 @@ import {
  */
 export default function MovieDetailPage() {
   const { id } = useParams();
-  const { data: movie, loading, error, reload } = useMovieData(() => fetchMovieDetails(id), [id]);
+  const { data: movie, loading, error, reload } = useMovieData(
+    () => fetchMovieDetails(id),
+    [id],
+    { cacheKey: `movie-details:${id}` },
+  );
 
   const title = movie?.title || 'Movie';
   const rating = formatRating(movie?.vote_average);

@@ -18,7 +18,7 @@ export default function ReviewsPage({ mediaType }) {
   const { data: title, loading: titleLoading, error: titleError, reload: reloadTitle } = useMovieData(
     () => fetchDetails(id),
     [mediaType, id],
-    { cacheKey: `review-title:${mediaType}:${id}` },
+    { cacheKey: `${mediaType}-details:${id}` },
   );
   const { data: reviewPage, loading: reviewsLoading, error: reviewsError, reload: reloadReviews } = useMovieData(
     () => fetchTitleReviews(mediaType, id, { page }),

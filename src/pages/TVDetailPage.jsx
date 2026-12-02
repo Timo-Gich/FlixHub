@@ -74,7 +74,11 @@ function EpisodeThumb({ stillPath, season, episodeNumber, highlighted }) {
 export default function TVDetailPage() {
   const { id } = useParams();
 
-  const { data: series, loading, error, reload } = useMovieData(() => fetchTVDetails(id), [id]);
+  const { data: series, loading, error, reload } = useMovieData(
+    () => fetchTVDetails(id),
+    [id],
+    { cacheKey: `tv-details:${id}` },
+  );
   const seasons = (series?.seasons ?? []).filter((s) => s.season_number > 0 && s.episode_count > 0);
 
   // Optional deep-link params so the episode list can open on a specific season

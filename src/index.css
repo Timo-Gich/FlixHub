@@ -46,7 +46,8 @@
   --color-muted: #a3a3a3;
 
   /* Fonts */
-  --font-sans: "Archivo", system-ui, sans-serif;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue",
+    Arial, sans-serif;
   --font-display: "Oswald", "Inter", "Segoe UI", system-ui, sans-serif;
 }
 

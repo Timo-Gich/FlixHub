@@ -28,7 +28,7 @@ export default function Logo({ className = 'h-9 w-auto' }) {
             d="M0 0h8.2L25 34.6V0h10.6v49.2H27.5L10.6 14.5v34.7H0V0z"
           />
         </svg>
-        <span className="text-xl font-extrabold tracking-tight text-white md:text-2xl">
+        <span className="font-sans text-xl font-extrabold tracking-tight text-white md:text-2xl">
           FLIX<span className="text-brand">HUB</span>
         </span>
       </span>

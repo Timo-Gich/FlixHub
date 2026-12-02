@@ -263,7 +263,7 @@ export default function Hero() {
                                px-4 pb-8 sm:px-8 sm:pb-12">
                 <span
                   aria-label={`Top 10, number ${slideIndex + 1} trending today`}
-                  className="inline-flex w-fit items-center gap-2 text-white"
+                  className="inline-flex w-fit items-center gap-2 font-sans text-white"
                 >
                   <span
                     aria-hidden="true"

@@ -343,7 +343,7 @@ The app uses a custom Tailwind CSS dark theme defined via CSS variables in `src/
 - **Netflix (default)** -- deep black backgrounds with a red accent (`#e50914`).
 - **Cinema** -- deep teal/emerald backgrounds with amber accents, applied by setting `data-theme="cinema"` on the `<html>` element (toggled from the Navbar).
 
-Typography uses Inter for body text and Oswald for display headings (loaded via Google Fonts in `index.html`).
+Typography uses Archivo for body text and Oswald for display headings (loaded via Google Fonts in `index.html`).
 
 ### Service worker (PWA)
 

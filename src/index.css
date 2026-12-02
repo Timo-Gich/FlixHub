@@ -6,6 +6,7 @@
 ---------------------------------------------------------------------------- */
 :root {
   color-scheme: dark;
+  font-family: "Archivo", system-ui, sans-serif;
 }
 
 /* Cinema theme — deep teal/emerald duotone with warm amber accents.
@@ -45,8 +46,7 @@
   --color-muted: #a3a3a3;
 
   /* Fonts */
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue",
-    Arial, sans-serif;
+  --font-sans: "Archivo", system-ui, sans-serif;
   --font-display: "Oswald", "Inter", "Segoe UI", system-ui, sans-serif;
 }
 
@@ -95,7 +95,6 @@
     min-height: 100vh;
     background-color: var(--color-ink);
     color: var(--color-foreground);
-    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

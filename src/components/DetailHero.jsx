@@ -106,7 +106,7 @@ export default function DetailHero({
           )}
 
           {overview && (
-            <p className="text-shadow-hero mx-auto mt-5 max-w-2xl text-sm leading-6 text-foreground/90 sm:text-base sm:leading-7 md:mx-0">
+            <p className="mx-auto mt-5 max-w-[510px] text-[14px] font-normal leading-[1.6] text-[#cdd0d6] md:mx-0">
               {overview}
             </p>
           )}

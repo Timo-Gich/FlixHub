@@ -414,7 +414,7 @@ return (
               setMobileSearchOpen((open) => !open);
               setMenuOpen(false);
             }}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white/90
                        transition hover:text-white md:hidden"
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor"
@@ -436,7 +436,7 @@ return (
               setMenuOpen((open) => !open);
               setMobileSearchOpen(false);
             }}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted
+            className="flex h-8 w-8 items-center justify-center rounded-md text-white/90
                        transition hover:text-white"
           >
             {menuOpen ? (
@@ -458,7 +458,7 @@ return (
             type="button"
             aria-label={theme === 'dark' ? 'Switch to cinema theme' : 'Switch to dark theme'}
             onClick={() => setTheme((prev) => (prev === 'dark' ? 'cinema' : 'dark'))}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted
+            className="flex h-8 w-8 items-center justify-center rounded-md text-white/90
                        transition hover:text-white"
           >
             {theme === 'dark' ? (

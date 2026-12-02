@@ -26,7 +26,7 @@ export default function NotificationBell() {
         aria-expanded={open}
         aria-controls="notification-bell-panel"
         onClick={() => setOpen((value) => !value)}
-        className="relative flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-white/5 hover:text-white"
+        className="relative flex h-8 w-8 items-center justify-center rounded-md text-white/90 transition hover:bg-white/5 hover:text-white"
       >
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />

@@ -12,7 +12,7 @@ export default function AccountMenu() {
         to="/login"
         aria-label="Sign in"
         title="Sign in"
-        className="flex h-8 w-8 items-center justify-center rounded-md text-muted
+        className="flex h-8 w-8 items-center justify-center rounded-md text-white/90
                    transition hover:text-white"
       >
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor"

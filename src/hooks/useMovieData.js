@@ -40,6 +40,7 @@ export function useMovieData(fetcher, deps = [], { cacheKey } = {}) {
     window.addEventListener('online', handleOnline);
 
     if (cacheKey && dataCache.has(cacheKey) && tick === 0) {
+      setState({ data: dataCache.get(cacheKey), loading: false, error: null });
       return () => window.removeEventListener('online', handleOnline);
     }
 

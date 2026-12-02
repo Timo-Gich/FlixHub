@@ -4,6 +4,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import DetailHero from '../components/DetailHero';
 import CastRow from '../components/CastRow';
+import ReviewsSection from '../components/ReviewsSection';
 import RecommendationsRow from '../components/RecommendationsRow';
 import SeasonDropdown from '../components/SeasonDropdown';
 import { useMovieData } from '../hooks/useMovieData';
@@ -322,6 +323,7 @@ export default function TVDetailPage() {
         {series && !loading && !error && (
           <>
             <CastRow people={series.credits?.cast} />
+            <ReviewsSection mediaType="tv" id={id} />
             <RecommendationsRow title="Similar Shows" items={series.recommendations?.results} />
           </>
         )}

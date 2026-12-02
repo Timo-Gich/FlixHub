@@ -104,7 +104,7 @@ const MAX_SUGGESTIONS = 6; // Max suggestions returned.
  * The primary nav links live inside the slide-out menu, and the search
  * collapses to an icon on small screens that expands back into the full pill.
  */
-export default function Navbar() {
+export default function Navbar({ backTo }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -206,7 +206,7 @@ export default function Navbar() {
       && stateTarget !== pathname
       ? stateTarget
       : null;
-    const target = targetFromState ?? backStack.pop();
+    const target = backTo ?? targetFromState ?? backStack.pop();
     backingRef.current = true;
     if (target && target !== pathname) navigate(target);
     else navigate('/', { replace: true }); // deep link / fresh session -> Home

@@ -3,6 +3,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import DetailHero from '../components/DetailHero';
 import CastRow from '../components/CastRow';
+import ReviewsSection from '../components/ReviewsSection';
 import RecommendationsRow from '../components/RecommendationsRow';
 import { useMovieData } from '../hooks/useMovieData';
 import {
@@ -80,6 +81,7 @@ export default function MovieDetailPage() {
             />
 
             <CastRow people={movie.credits?.cast} />
+            <ReviewsSection mediaType="movie" id={id} />
             <RecommendationsRow title="Similar Movies" items={movie.recommendations?.results} grid />
           </>
         )}

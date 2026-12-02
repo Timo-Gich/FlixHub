@@ -275,6 +275,23 @@ export function fetchTVDetails(id) {
 }
 
 /**
+ * Reviews for a movie or TV series.
+ * @param {'movie'|'tv'} mediaType
+ * @param {number|string} id
+ * @param {object} [options]
+ * @param {number} [options.page=1]
+ */
+export function fetchTitleReviews(mediaType, id, { page = 1 } = {}) {
+  if (mediaType !== 'movie' && mediaType !== 'tv') {
+    return Promise.reject(new TMDBError('A valid media type (movie or tv) is required.'));
+  }
+  if (id == null || Number.isNaN(Number(id))) {
+    return Promise.reject(new TMDBError('A valid title id is required.'));
+  }
+  return fetchFromTMDB(`/${mediaType}/${id}/reviews`, { page });
+}
+
+/**
  * Selects the best available YouTube trailer or teaser from TMDb video data.
  * @param {Array<object>|{results?: Array<object>}|null|undefined} videos
  * @returns {string|null}

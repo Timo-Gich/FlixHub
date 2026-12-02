@@ -294,7 +294,7 @@ export default function Hero() {
                   )}
                 </h1>
 
-                <p className="max-w-2xl text-shadow-hero line-clamp-2 text-sm leading-relaxed text-foreground/90 sm:text-base lg:text-lg">
+                <p className="max-w-[510px] line-clamp-2 text-[14px] font-normal leading-[1.6] text-[#cdd0d6]">
                   {overview || 'No synopsis available for this title.'}
                 </p>
 

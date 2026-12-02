@@ -37,6 +37,7 @@ export default function HomePage() {
               <HorizontalScrollRail
                 label="Continue Watching"
                 contentLength={continueWatching.length}
+                prominentControls
                 className="scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 sm:-mx-8 sm:px-8"
               >
                 {continueWatching.map((entry) => {
@@ -65,7 +66,12 @@ export default function HomePage() {
             </section>
           )}
 
-          <MovieRow title="Trending Now" fetcher={() => fetchTrendingMovies()} horizontal />
+          <MovieRow
+            title="Trending Now"
+            fetcher={() => fetchTrendingMovies()}
+            horizontal
+            prominentControls
+          />
           <MovieRow title="Popular on FlixHub" fetcher={() => fetchPopularMovies()} />
           <MovieRow
             title="Explore Korean Cinema"

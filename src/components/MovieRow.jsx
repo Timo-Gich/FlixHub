@@ -13,7 +13,14 @@ import { Link } from 'react-router-dom';
  *   - fetcher: async function returning a TMDb paged response ({ results })
  *   - movies : optional static list of movie objects (bypasses fetching)
  */
-export default function MovieRow({ title, fetcher, movies: staticMovies, titleTo, horizontal = false }) {
+export default function MovieRow({
+  title,
+  fetcher,
+  movies: staticMovies,
+  titleTo,
+  horizontal = false,
+  prominentControls = false,
+}) {
   const { data, loading, error, reload } = useMovieData(
     staticMovies ? () => Promise.resolve({ results: [] }) : fetcher,
     [title],
@@ -39,6 +46,7 @@ export default function MovieRow({ title, fetcher, movies: staticMovies, titleTo
         <HorizontalScrollRail
           label={title}
           contentLength={6}
+          prominentControls={prominentControls}
           className="scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 sm:-mx-8 sm:px-8"
         >
           {Array.from({ length: 6 }).map((_, i) => (
@@ -80,6 +88,7 @@ export default function MovieRow({ title, fetcher, movies: staticMovies, titleTo
             <HorizontalScrollRail
               label={title}
               contentLength={items.length}
+              prominentControls={prominentControls}
               className="scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 sm:-mx-8 sm:px-8"
             >
               {items.map((movie, i) => (

@@ -46,7 +46,7 @@ export default function SeasonDropdown({ seasons = [], value, onChange }) {
         aria-expanded={open}
         aria-label={`Season — ${active ? `Season ${active.season_number}` : 'select'}`}
         style={{ fontFamily: 'var(--font-display)' }}
-        className="inline-flex items-center gap-2.5 rounded-full border border-ink-border bg-ink-raised py-1.5 pl-3.5 pr-3.5
+        className="inline-flex items-center gap-2.5 rounded-md border border-ink-border bg-ink-raised py-1.5 pl-3.5 pr-3.5
                    text-sm font-semibold tracking-wide text-foreground shadow-md shadow-black/30 outline-none transition
                    hover:border-brand/60 focus:border-brand focus:ring-2 focus:ring-brand/40 active:scale-[0.98]"
       >

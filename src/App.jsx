@@ -25,6 +25,7 @@ import AccountPage from './pages/AccountPage';
 import DiscoverPage from './pages/DiscoverPage';
 import GenrePage from './pages/GenrePage';
 import ReviewsPage from './pages/ReviewsPage';
+import useSpatialNavigation from './hooks/useSpatialNavigation';
 
 // Live TV pages are loaded on demand so the heavy Vidstack player stays out of
 // the initial bundle for the movies/series browsing routes.
@@ -83,6 +84,11 @@ function ScrollMem() {
   return null;
 }
 
+function SpatialNavigation() {
+  useSpatialNavigation();
+  return null;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -91,6 +97,7 @@ export default function App() {
       <NotificationsProvider>
       <VercelAnalytics />
       <ScrollMem />
+      <SpatialNavigation />
       <Suspense
         fallback={
           <div className="flex min-h-screen items-center justify-center bg-ink">

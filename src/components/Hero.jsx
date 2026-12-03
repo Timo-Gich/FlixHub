@@ -126,8 +126,10 @@ export default function Hero() {
   };
 
   const navigate = useNavigate();
-  const watchUrl = (movie) =>
+  const detailUrl = (movie) =>
     movie.media_type === 'tv' ? `/tv/${movie.id}` : `/movie/${movie.id}`;
+  const playUrl = (movie) =>
+    movie.media_type === 'tv' ? detailUrl(movie) : `/watch/${movie.id}`;
 
   return (
     <section
@@ -214,7 +216,7 @@ export default function Hero() {
               key={`${movie.media_type}-${movie.id}${i === slideCount ? '-clone' : ''}`}
               aria-hidden={!isActive}
               onClick={() => {
-                if (isActive) navigate(watchUrl(movie));
+                if (isActive) navigate(detailUrl(movie));
               }}
               className={`relative h-full w-full shrink-0 overflow-hidden ${
                 isActive ? 'cursor-pointer' : 'pointer-events-none'
@@ -323,7 +325,10 @@ export default function Hero() {
                 <div className="mt-1 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => navigate(watchUrl(movie))}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      navigate(playUrl(movie));
+                    }}
                     className="rounded-md bg-brand px-7 py-3 text-sm font-bold text-white shadow-md
                                shadow-brand/40 transition hover:bg-brand-dark focus:outline-none
                                focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.98]"
@@ -332,6 +337,10 @@ export default function Hero() {
                   </button>
                   <button
                     type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      navigate(detailUrl(movie));
+                    }}
                     className="rounded-md bg-ink-raised/80 px-7 py-3 text-sm font-bold text-white ring-1
                                ring-white/15 transition hover:bg-ink-raised focus:outline-none
                                focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.98]"

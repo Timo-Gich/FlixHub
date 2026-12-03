@@ -51,6 +51,8 @@ export default function LiveVideoPlayer({
   const [status, setStatus] = useState('loading');
   const [retryKey, setRetryKey] = useState(0);
   const [startupAttempt, setStartupAttempt] = useState(0);
+  const [loadedIframeSrc, setLoadedIframeSrc] = useState(null);
+  const [showDaddyLiveDisclaimer, setShowDaddyLiveDisclaimer] = useState(true);
   const startedRef = useRef(false);
   const startupRetryCountRef = useRef(0);
   const startupRetryTimerRef = useRef(null);
@@ -184,6 +186,27 @@ export default function LiveVideoPlayer({
       </div>
 
       <div className="mx-auto w-full max-w-5xl px-4 pt-6 sm:px-8">
+        {channel &&
+          activeServer?.type === 'iframe' &&
+          activeServer.provider === 'DaddyLive' &&
+          showDaddyLiveDisclaimer && (
+            <div
+              role="note"
+              className="mb-3 flex items-center justify-between gap-3 rounded-md border border-ink-border bg-ink-raised px-4 py-3 text-sm text-muted"
+            >
+              <p>If the default server isn’t working, select another server from the menu above.</p>
+              <button
+                type="button"
+                onClick={() => setShowDaddyLiveDisclaimer(false)}
+                aria-label="Dismiss server guidance"
+                className="shrink-0 rounded p-1 text-muted transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
+                  <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="2" />
+                </svg>
+              </button>
+            </div>
+          )}
         <div className="relative aspect-video overflow-hidden rounded-lg border border-ink-border bg-black">
           {missing && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
@@ -205,15 +228,30 @@ export default function LiveVideoPlayer({
           )}
 
           {channel && activeServer?.type === 'iframe' && (
-            <iframe
-              key={playerSrc}
-              src={playerSrc}
-              title={`${channel.name} player`}
-              className="absolute inset-0 block h-full w-full border-0"
-              allow="autoplay; fullscreen; encrypted-media"
-              referrerPolicy="strict-origin-when-cross-origin"
-              allowFullScreen
-            />
+            <>
+              <iframe
+                key={playerSrc}
+                src={playerSrc}
+                title={`${channel.name} player`}
+                className="absolute inset-0 block h-full w-full border-0"
+                allow="autoplay; fullscreen; encrypted-media"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allowFullScreen
+                onLoad={() => setLoadedIframeSrc(playerSrc)}
+              />
+              {loadedIframeSrc !== playerSrc && (
+                <div
+                  role="status"
+                  className="absolute inset-0 z-10 flex items-center justify-center bg-ink/80"
+                >
+                  <span
+                    className="h-10 w-10 animate-spin rounded-full border-4 border-brand border-t-transparent"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">Loading player…</span>
+                </div>
+              )}
+            </>
           )}
 
           {channel && activeServer?.type === 'hls' && status === 'unavailable' && (

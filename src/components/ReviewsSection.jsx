@@ -14,9 +14,9 @@ export default function ReviewsSection({ mediaType, id }) {
   const reviewsPath = `/${mediaType}/${id}/reviews`;
 
   return (
-    <section aria-label="Popular reviews" className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-8">
+    <section aria-label="Reviews" className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-8">
       <div className="mb-3 flex items-center justify-between gap-4">
-        <SectionHeading className="text-lg md:text-xl">Popular Reviews</SectionHeading>
+        <SectionHeading className="text-lg md:text-xl">Reviews</SectionHeading>
         {!loading && !error && reviews.length > 0 && (
           <Link
             to={reviewsPath}

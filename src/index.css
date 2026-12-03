@@ -1,12 +1,18 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "FlixHub Ampersand";
+  src: local("Arial"), local("Helvetica"), local("Liberation Sans");
+  unicode-range: U+0026;
+}
+
 /* ----------------------------------------------------------------------------
    Dark theme by default. The entire app lives on a near-black backdrop with
    the signature Netflix red used as the primary accent.
 ---------------------------------------------------------------------------- */
 :root {
   color-scheme: dark;
-  font-family: "Archivo", system-ui, sans-serif;
+  font-family: "FlixHub Ampersand", "Archivo", system-ui, sans-serif;
 }
 
 /* Cinema theme — deep teal/emerald duotone with warm amber accents.
@@ -46,9 +52,10 @@
   --color-muted: #a3a3a3;
 
   /* Fonts */
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue",
-    Arial, sans-serif;
-  --font-display: "Oswald", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "FlixHub Ampersand", "Inter", "Segoe UI", system-ui, -apple-system,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-display: "FlixHub Ampersand", "Oswald", "Inter", "Segoe UI", system-ui,
+    sans-serif;
 }
 
 /* Base layer */

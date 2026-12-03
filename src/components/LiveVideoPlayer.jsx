@@ -16,15 +16,16 @@ import ServerDropdown from './ServerDropdown';
 
 const STARTUP_TIMEOUT_MS = 90000;
 const STARTUP_RETRY_DELAYS_MS = [5000, 10000, 15000, 20000];
+const STALL_RECOVERY_TIMEOUT_MS = 12000;
 
 const HLS_CONFIG = {
-  liveSyncDurationCount: 3,
-  liveMaxLatencyDurationCount: 5,
-  maxBufferLength: 15,
-  maxMaxBufferLength: 30,
-  backBufferLength: 10,
+  liveSyncDurationCount: 4,
+  liveMaxLatencyDurationCount: 8,
+  maxBufferLength: 30,
+  maxMaxBufferLength: 60,
+  backBufferLength: 30,
   initialLiveManifestSize: 1,
-  lowLatencyMode: true,
+  lowLatencyMode: false,
   maxLiveSyncPlaybackRate: 1.5,
   enableWorker: true,
   fragLoadingMaxRetry: 6,
@@ -53,6 +54,8 @@ export default function LiveVideoPlayer({
   const startedRef = useRef(false);
   const startupRetryCountRef = useRef(0);
   const startupRetryTimerRef = useRef(null);
+  const stallRecoveryTimerRef = useRef(null);
+  const hlsRef = useRef(null);
   const activeServer = servers.find((server) => server.id === activeServerId) || servers[0];
   const playerSrc = channel && activeServer
     ? activeServer.urlBuilder(channel.id, channel)
@@ -80,6 +83,7 @@ export default function LiveVideoPlayer({
 
     startedRef.current = false;
     startupRetryCountRef.current = 0;
+    hlsRef.current = null;
     setStatus('loading');
     const timer = setTimeout(() => {
       if (!startedRef.current) setStatus('unavailable');
@@ -87,16 +91,38 @@ export default function LiveVideoPlayer({
     return () => {
       clearTimeout(timer);
       clearTimeout(startupRetryTimerRef.current);
+      clearTimeout(stallRecoveryTimerRef.current);
       startupRetryTimerRef.current = null;
+      stallRecoveryTimerRef.current = null;
+      hlsRef.current = null;
     };
   }, [activeServer?.type, channel?.id, playerSrc, retryKey]);
+
+  const clearStallRecovery = () => {
+    clearTimeout(stallRecoveryTimerRef.current);
+    stallRecoveryTimerRef.current = null;
+  };
 
   const markActive = () => {
     startedRef.current = true;
     startupRetryCountRef.current = 0;
     clearTimeout(startupRetryTimerRef.current);
     startupRetryTimerRef.current = null;
+    clearStallRecovery();
     setStatus('healthy');
+  };
+
+  const scheduleStallRecovery = () => {
+    if (stallRecoveryTimerRef.current) return;
+    setStatus('loading');
+    stallRecoveryTimerRef.current = setTimeout(() => {
+      stallRecoveryTimerRef.current = null;
+      const hls = hlsRef.current;
+      const media = hls?.media;
+      if (!hls || !media || media.paused || media.readyState >= 3) return;
+      hls.stopLoad();
+      hls.startLoad(-1);
+    }, STALL_RECOVERY_TIMEOUT_MS);
   };
 
   const scheduleStartupRetry = () => {
@@ -113,12 +139,15 @@ export default function LiveVideoPlayer({
   const onHlsInstance = (event) => {
     const hls = event.detail;
     if (!hls) return;
+    hlsRef.current = hls;
     hls.on(Hls.Events.ERROR, (_event, data) => {
       if (!data?.fatal) return;
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-        hls.startLoad();
+        hls.startLoad(-1);
       } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
         hls.recoverMediaError();
+      } else {
+        retryStream();
       }
     });
   };
@@ -126,6 +155,7 @@ export default function LiveVideoPlayer({
   const retryStream = () => {
     clearTimeout(startupRetryTimerRef.current);
     startupRetryTimerRef.current = null;
+    clearStallRecovery();
     startupRetryCountRef.current = 0;
     startedRef.current = false;
     setStatus('loading');
@@ -220,6 +250,8 @@ export default function LiveVideoPlayer({
               onPlaying={markActive}
               onTimeUpdate={markActive}
               onError={scheduleStartupRetry}
+              onStalled={scheduleStallRecovery}
+              onWaiting={scheduleStallRecovery}
               onHlsInstance={onHlsInstance}
             >
               <MediaProvider library={Hls} config={HLS_CONFIG} />

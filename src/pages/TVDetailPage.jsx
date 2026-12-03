@@ -21,45 +21,43 @@ import {
 import { saveLastSeason, getLastSeason, getWatchedEpisodes } from '../services/seasonMem';
 
 /**
- * Small responsive thumbnail for an episode row. Shows the episode's still frame
- * (TMDb still_path) when available, gracefully falling back to a plain "E{n}"
- * block. When the episode is the highlighted one, a bright play button overlays
- * the thumb so the "next up" row is unmistakable.
+ * Small responsive thumbnail for an episode row, with its episode number below.
+ * When the episode is highlighted, a bright play button overlays the thumb.
  */
-function EpisodeThumb({ stillPath, season, episodeNumber, highlighted }) {
+function EpisodeThumb({ stillPath, episodeNumber, highlighted }) {
   const [failed, setFailed] = useState(false);
   const imgUrl = !failed && stillPath ? getImageUrl(stillPath, 500) : null;
   return (
-    <span
-      className={`relative flex h-16 w-28 shrink-0 items-center justify-center overflow-hidden rounded-md ${
-        highlighted ? 'ring-2 ring-brand' : 'ring-1 ring-ink-border'
-      }`}
-    >
-      {imgUrl ? (
-        <img
-          src={imgUrl}
-          alt=""
-          loading="lazy"
-          onError={() => setFailed(true)}
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      ) : (
-        <span className="absolute inset-0 flex h-full w-full items-center justify-center bg-brand/15" />
-      )}
-      {/* Season + episode — a single top-left label so each row is clearly
-          distinct (S2 E3) whether or not a still frame is available. */}
-      <span className="absolute left-1 top-1 flex rounded bg-black/60 px-1 text-[10px] font-bold leading-none text-white">
-        {season != null && <>S{season} </>}E{episodeNumber}
-      </span>
-      {highlighted && (
-        <span className="absolute inset-0 flex items-center justify-center bg-black/45">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand shadow-lg shadow-brand/40">
-            <svg viewBox="0 0 24 24" className="ml-0.5 h-4 w-4 fill-white" aria-hidden="true">
-              <path d="M8 5v14l11-7z" />
-            </svg>
+    <span className="flex shrink-0 flex-col items-center gap-1">
+      <span
+        className={`relative flex h-16 w-28 items-center justify-center overflow-hidden rounded-md ${
+          highlighted ? 'ring-2 ring-brand' : 'ring-1 ring-ink-border'
+        }`}
+      >
+        {imgUrl ? (
+          <img
+            src={imgUrl}
+            alt=""
+            loading="lazy"
+            onError={() => setFailed(true)}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        ) : (
+          <span className="absolute inset-0 flex h-full w-full items-center justify-center bg-brand/15" />
+        )}
+        {highlighted && (
+          <span className="absolute inset-0 flex items-center justify-center bg-black/45">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand shadow-lg shadow-brand/40">
+              <svg viewBox="0 0 24 24" className="ml-0.5 h-4 w-4 fill-white" aria-hidden="true">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            </span>
           </span>
-        </span>
-      )}
+        )}
+      </span>
+      <span className="text-[10px] font-bold uppercase tracking-wide text-muted">
+        Episode {String(episodeNumber).padStart(2, '0')}
+      </span>
     </span>
   );
 }
@@ -274,7 +272,6 @@ export default function TVDetailPage() {
                       >
                         <EpisodeThumb
                           stillPath={ep.still_path}
-                          season={selectedSeason}
                           episodeNumber={ep.episode_number}
                           highlighted={isHighlighted}
                         />

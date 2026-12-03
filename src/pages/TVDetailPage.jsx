@@ -124,6 +124,11 @@ export default function TVDetailPage() {
     [id, selectedSeason],
   );
   const episodes = seasonData?.episodes ?? [];
+  const episodeCountText = seasonLoading || selectedSeason == null
+    ? 'Loading episodes…'
+    : seasonError
+      ? 'Episode count unavailable'
+      : `${episodes.length} ${episodes.length === 1 ? 'episode' : 'episodes'} available`;
   // Which episode (if any) to highlight on the currently selected season. Home's
   // Continue Watching passes a "resume" point; the player's Back button passes
   // the auto-advanced "next" episode so it's obvious what to play next.
@@ -219,21 +224,21 @@ export default function TVDetailPage() {
         {/* Episode picker */}
         {series && !loading && !error && (
           <section aria-label="Episodes" className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-8">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-lg font-bold text-white">Episodes — Season {selectedSeason}</h2>
-              <span className="inline-flex items-center gap-2.5 text-sm font-semibold uppercase tracking-wide text-muted">
-                Season
-                <SeasonDropdown
-                  seasons={seasons}
-                  value={selectedSeason}
-                  onChange={(next) => {
-                    setSeason(next);
-                    // Remember it so reopening the page (e.g. from the player's
-                    // Back button) returns to this season, not Season 1.
-                    saveLastSeason(id, next);
-                  }}
-                />
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-white">Episodes</h2>
+                <p className="mt-1 text-sm text-muted">{episodeCountText}</p>
+              </div>
+              <SeasonDropdown
+                seasons={seasons}
+                value={selectedSeason}
+                onChange={(next) => {
+                  setSeason(next);
+                  // Remember it so reopening the page (e.g. from the player's
+                  // Back button) returns to this season, not Season 1.
+                  saveLastSeason(id, next);
+                }}
+              />
             </div>
 
             {seasonLoading && (

@@ -92,18 +92,13 @@ export default function SeasonDropdown({ seasons = [], value, onChange }) {
                     setOpen(false);
                   }}
                   style={{ fontFamily: 'var(--font-display)' }}
-                  className={`flex w-full items-center gap-2 px-3.5 py-2 text-left text-sm font-semibold transition ${
+                  className={`flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm font-semibold transition ${
                     isActive
                       ? 'bg-brand/10 text-foreground'
                       : 'text-muted hover:bg-ink-soft hover:text-foreground'
                   }`}
                 >
                   <span>Season {s.season_number}</span>
-                  {s.episode_count ? (
-                    <span className={`ml-auto text-[10px] font-normal ${isActive ? 'text-brand-light' : 'text-muted'}`}>
-                      {s.episode_count} eps
-                    </span>
-                  ) : null}
                   {isActive ? (
                     <svg
                       viewBox="0 0 24 24"

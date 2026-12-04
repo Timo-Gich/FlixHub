@@ -168,6 +168,7 @@ export default function TVDetailPage() {
   ].filter(Boolean);
   const backdrop = series?.backdrop_path ? getBackdropUrl(series.backdrop_path) : null;
   const poster = series?.poster_path ? getPosterUrl(series.poster_path, 500) : null;
+  const posterThumbnail = series?.poster_path ? getPosterUrl(series.poster_path, 92) : null;
   const genres = series?.genres ?? [];
   const overview = series?.overview;
   const trailerKey = getTrailerKey(series?.videos?.results);
@@ -206,6 +207,7 @@ export default function TVDetailPage() {
             <DetailHero
               backdropUrl={backdrop}
               posterUrl={poster}
+              posterThumbnailUrl={posterThumbnail}
               title={title}
               tagline={series.tagline}
               meta={meta}

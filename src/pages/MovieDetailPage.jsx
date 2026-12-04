@@ -37,6 +37,7 @@ export default function MovieDetailPage() {
   const meta = [year, runtime].filter(Boolean);
   const backdrop = movie?.backdrop_path ? getBackdropUrl(movie.backdrop_path) : null;
   const poster = movie?.poster_path ? getPosterUrl(movie.poster_path, 500) : null;
+  const posterThumbnail = movie?.poster_path ? getPosterUrl(movie.poster_path, 92) : null;
   const genres = movie?.genres ?? [];
   const overview = movie?.overview;
   const trailerKey = getTrailerKey(movie?.videos?.results);
@@ -73,6 +74,7 @@ export default function MovieDetailPage() {
             <DetailHero
               backdropUrl={backdrop}
               posterUrl={poster}
+              posterThumbnailUrl={posterThumbnail}
               title={title}
               tagline={movie.tagline}
               meta={meta}

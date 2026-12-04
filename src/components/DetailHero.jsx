@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import BookmarkButton from './BookmarkButton';
 import TrailerModal from './TrailerModal';
+import PosterImage from './PosterImage';
 
 /**
  * Shared VidBox-style hero header for movie and TV detail pages.
@@ -25,6 +26,7 @@ import TrailerModal from './TrailerModal';
 export default function DetailHero({
   backdropUrl,
   posterUrl,
+  posterThumbnailUrl,
   title,
   tagline,
   meta = [],
@@ -53,20 +55,14 @@ export default function DetailHero({
       <div className="absolute inset-0 bg-gradient-to-r from-ink/35 via-ink/15 to-transparent" aria-hidden="true" />
 
       <div className="relative mx-auto flex max-w-[1600px] flex-col gap-6 px-4 pb-10 sm:px-8 md:flex-row md:items-end md:gap-10">
-        {posterUrl ? (
-          <img
-            src={posterUrl}
-            alt={`${title} poster`}
-            className="mx-auto w-48 shrink-0 rounded-lg shadow-2xl ring-1 ring-white/10 md:mx-0 md:w-64"
-          />
-        ) : (
-          <div
-            className="mx-auto flex h-72 w-48 shrink-0 items-center justify-center rounded-lg bg-ink-raised ring-1 ring-white/10 md:mx-0 md:h-96 md:w-64"
-            aria-hidden="true"
-          >
-            <span className="text-5xl font-black text-white/20">{title?.[0]?.toUpperCase() || '?'}</span>
-          </div>
-        )}
+        <PosterImage
+          src={posterUrl}
+          thumbnailSrc={posterThumbnailUrl}
+          alt={`${title} poster`}
+          loading="eager"
+          className="mx-auto h-72 w-48 shrink-0 rounded-lg shadow-2xl ring-1 ring-white/10 md:mx-0 md:h-96 md:w-64"
+          fallback={<span className="text-5xl font-black text-white/20">{title?.[0]?.toUpperCase() || '?'}</span>}
+        />
 
         <div className="max-w-3xl text-center md:text-left">
           {rating && (

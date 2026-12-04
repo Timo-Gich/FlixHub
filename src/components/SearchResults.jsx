@@ -1,5 +1,6 @@
 import { getPosterUrl, formatRating, formatYear } from '../services/tmdbService';
 import BookmarkButton from './BookmarkButton';
+import PosterImage from './PosterImage';
 
 /**
  * A single search result row: small poster + title + year/rating. Clicking it
@@ -8,6 +9,7 @@ import BookmarkButton from './BookmarkButton';
 function ResultRow({ movie, onSelect }) {
   const imdb = movie.source === 'imdb';
   const poster = imdb ? movie.poster : getPosterUrl(movie.poster_path);
+  const thumbnail = !imdb && movie.poster_path ? getPosterUrl(movie.poster_path, 92) : null;
   const year = imdb
     ? movie.year ? String(movie.year) : null
     : formatYear(movie.release_date ?? movie.first_air_date);
@@ -25,21 +27,13 @@ function ResultRow({ movie, onSelect }) {
         className="group flex min-w-0 flex-1 gap-3 overflow-hidden rounded-md border border-ink-border
                    bg-ink-soft text-left transition hover:border-brand"
       >
-        {poster ? (
-          <img
-            src={poster}
-            alt={`${title} poster`}
-            loading="lazy"
-            className="h-20 w-14 shrink-0 object-cover bg-ink-raised"
-            onError={(e) => {
-              e.currentTarget.style.visibility = 'hidden';
-            }}
-          />
-        ) : (
-          <span className="flex h-20 w-14 shrink-0 items-center justify-center rounded-l-md bg-gradient-to-br from-brand/60 to-ink-raised" aria-hidden="true">
-            <span className="text-xs font-black text-white/40">{title[0]?.toUpperCase() || '?'}</span>
-          </span>
-        )}
+        <PosterImage
+          src={poster}
+          thumbnailSrc={thumbnail}
+          alt={`${title} poster`}
+          className="h-20 aspect-[2/3] shrink-0 rounded-l-md"
+          fallback={<span className="text-xs font-black text-white/50">{title[0]?.toUpperCase() || '?'}</span>}
+        />
         <span className="flex min-w-0 flex-col justify-center pr-2">
           <span className="line-clamp-2 text-sm font-semibold text-foreground">{title}</span>
           <span className="mt-1 text-xs text-muted">

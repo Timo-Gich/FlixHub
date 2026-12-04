@@ -1,6 +1,7 @@
 import { Link, useLocation, useParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import PosterImage from '../components/PosterImage';
 import { getImdbLookup } from '../services/imdbService';
 
 /**
@@ -30,23 +31,12 @@ export default function ImdbDetailPage() {
 
       <main className="mx-auto w-full max-w-[1200px] px-4 pb-20 pt-28 sm:px-8">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:gap-10">
-          {poster ? (
-            <img
-              src={poster}
-              alt={`${title} poster`}
-              className="w-56 shrink-0 rounded-lg object-cover shadow-2xl ring-1 ring-white/10 sm:w-64"
-            />
-          ) : (
-            <div
-              className="flex w-56 shrink-0 items-center justify-center rounded-lg bg-ink-raised
-                         ring-1 ring-white/10 sm:h-80 sm:w-64"
-              aria-hidden="true"
-            >
-              <span className="text-5xl font-black text-white/20">
-                {title[0]?.toUpperCase() || '?'}
-              </span>
-            </div>
-          )}
+          <PosterImage
+            src={poster}
+            alt={`${title} poster`}
+            className="w-56 shrink-0 rounded-lg shadow-2xl ring-1 ring-white/10 sm:w-64"
+            fallback={<span className="text-5xl font-black text-white/20">{title[0]?.toUpperCase() || '?'}</span>}
+          />
 
           <div className="max-w-xl">
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand">

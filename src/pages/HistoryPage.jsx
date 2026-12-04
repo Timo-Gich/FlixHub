@@ -7,6 +7,7 @@ import SyncNudge from '../components/SyncNudge';
 import { latestHistoryByTitle, MAX_HISTORY } from '../services/libraryService';
 import { useLibrary } from '../hooks/useLibrary.jsx';
 import { getPosterUrl, formatYear } from '../services/tmdbService';
+import PosterImage from '../components/PosterImage';
 
 // Swipe-to-remove tuning.
 const MAX_REVEAL = 96; // px the row slides left to reveal the action.
@@ -34,6 +35,7 @@ function timeLabel(ts) {
 function HistoryRow({ entry, onRemove }) {
   const movie = entry.movie;
   const poster = getPosterUrl(movie.poster_path);
+  const posterThumbnail = movie.poster_path ? getPosterUrl(movie.poster_path, 92) : null;
   const year = formatYear(movie.release_date ?? movie.first_air_date);
   // Route to the matching detail page: TV shows to /tv/:id, movies to /movie/:id.
   const isTv = entry.type === 'tv' || movie.media_type === 'tv';
@@ -111,13 +113,13 @@ function HistoryRow({ entry, onRemove }) {
         style={{ transform: `translateX(${tx}px)`, transition: dragging ? 'none' : 'transform 0.2s ease-out' }}
       >
         <span className="flex shrink-0 items-center rounded-md">
-          {poster ? (
-            <img src={poster} alt="" loading="lazy" className="h-16 w-11 rounded-sm object-cover bg-ink-raised" />
-          ) : (
-            <span className="flex h-16 w-11 items-center justify-center rounded-sm bg-gradient-to-br from-brand/60 to-ink-raised">
-              <span className="text-sm font-black text-white/50">{movie.title?.[0]?.toUpperCase() || '?'}</span>
-            </span>
-          )}
+          <PosterImage
+            src={poster}
+            thumbnailSrc={posterThumbnail}
+            alt=""
+            className="h-16 aspect-[2/3] shrink-0 rounded-sm"
+            fallback={<span className="text-sm font-black text-white/50">{movie.title?.[0]?.toUpperCase() || '?'}</span>}
+          />
         </span>
 
         <span className="flex min-w-0 flex-1 flex-col">

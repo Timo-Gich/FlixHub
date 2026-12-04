@@ -88,6 +88,27 @@
     }
   }
 
+  @keyframes poster-shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+
+  .poster-shimmer {
+    background: linear-gradient(110deg, #222 8%, #303036 18%, #222 33%);
+    background-size: 200% 100%;
+    animation: poster-shimmer 1.4s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .poster-shimmer {
+      animation: none;
+    }
+  }
+
   /* Slow Ken Burns drift for the active hero backdrop. */
   @keyframes kenburns {
     from {

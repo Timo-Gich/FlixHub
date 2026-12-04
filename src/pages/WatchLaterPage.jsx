@@ -6,6 +6,7 @@ import MovieCard from '../components/MovieCard';
 import SectionHeading from '../components/SectionHeading';
 import SyncNudge from '../components/SyncNudge';
 import ConfirmDialog from '../components/ConfirmDialog';
+import PosterImage from '../components/PosterImage';
 import { useLibrary } from '../hooks/useLibrary.jsx';
 import { getPosterUrl } from '../services/tmdbService';
 
@@ -39,7 +40,11 @@ function CollectionIcon({ className = 'h-5 w-5' }) {
 
 function CollectionArtwork({ posters }) {
   const images = posters.slice(0, 4)
-    .map((movie) => ({ path: movie.poster_path, url: getPosterUrl(movie.poster_path, 342) }))
+    .map((movie) => ({
+      path: movie.poster_path,
+      url: getPosterUrl(movie.poster_path, 342),
+      thumbnail: movie.poster_path ? getPosterUrl(movie.poster_path, 92) : null,
+    }))
     .filter((poster) => poster.url);
 
   if (!images.length) {
@@ -53,7 +58,12 @@ function CollectionArtwork({ posters }) {
   if (images.length === 1) {
     return (
       <div className="absolute inset-0 overflow-hidden">
-        <img src={images[0].url} alt="" aria-hidden="true" className="h-full w-full scale-110 object-cover blur-[2px]" />
+        <PosterImage
+          src={images[0].url}
+          thumbnailSrc={images[0].thumbnail}
+          alt=""
+          className="h-full w-full aspect-auto scale-110 blur-[2px]"
+        />
       </div>
     );
   }
@@ -61,13 +71,12 @@ function CollectionArtwork({ posters }) {
   return (
     <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 overflow-hidden">
       {images.map((image, index) => (
-        <img
+        <PosterImage
           key={`${image.path}-${index}`}
           src={image.url}
+          thumbnailSrc={image.thumbnail}
           alt=""
-          aria-hidden="true"
-          loading="lazy"
-          className="h-full w-full object-cover"
+          className="h-full w-full aspect-auto"
         />
       ))}
     </div>

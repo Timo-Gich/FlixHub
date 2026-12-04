@@ -1,5 +1,6 @@
 import { getPosterUrl, formatYear } from '../services/tmdbService';
 import BookmarkButton from './BookmarkButton';
+import PosterImage from './PosterImage';
 
 /**
  * Compact query-suggestion dropdown rendered as a floating card beneath the
@@ -48,6 +49,7 @@ export default function SearchSuggestions({ query, suggestions = [], loading, on
             {suggestions.map((movie) => {
               const imdb = movie.source === 'imdb';
               const poster = imdb ? movie.poster : getPosterUrl(movie.poster_path);
+              const thumbnail = !imdb && movie.poster_path ? getPosterUrl(movie.poster_path, 92) : null;
               const year = imdb
                 ? movie.year ? String(movie.year) : null
                 : formatYear(movie.release_date ?? movie.first_air_date);
@@ -64,21 +66,13 @@ export default function SearchSuggestions({ query, suggestions = [], loading, on
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 text-left
                                transition hover:bg-ink-raised"
                   >
-                    {poster ? (
-                      <img
-                        src={poster}
-                        alt=""
-                        loading="lazy"
-                        className="h-11 w-8 shrink-0 rounded-sm object-cover bg-ink-raised"
-                        onError={(e) => {
-                          e.currentTarget.style.visibility = 'hidden';
-                        }}
-                      />
-                    ) : (
-                      <span className="flex h-11 w-8 shrink-0 items-center justify-center rounded-sm bg-gradient-to-br from-brand/60 to-ink-raised" aria-hidden="true">
-                        <span className="text-[10px] font-black text-white/50">{title[0]?.toUpperCase() || '?'}</span>
-                      </span>
-                    )}
+                    <PosterImage
+                      src={poster}
+                      thumbnailSrc={thumbnail}
+                      alt=""
+                      className="h-11 aspect-[2/3] shrink-0 rounded-sm"
+                      fallback={<span className="text-[10px] font-black text-white/50">{title[0]?.toUpperCase() || '?'}</span>}
+                    />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="line-clamp-1 text-sm font-semibold text-foreground">{title}</span>
                       <span className="text-xs text-muted">

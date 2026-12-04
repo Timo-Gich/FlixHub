@@ -12,6 +12,7 @@ import {
 import { useLibrary } from '../hooks/useLibrary.jsx';
 import { gradients } from '../data/movies';
 import CollectionPicker from './CollectionPicker';
+import PosterImage from './PosterImage';
 
 let lastPageScrollAt = 0;
 
@@ -51,7 +52,6 @@ export default function MovieCard({
   const panelPositionRef = useRef(null);
   const panelCloseTimeoutRef = useRef(null);
   const logoRequestRef = useRef(false);
-  const [imgFailed, setImgFailed] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState('save');
   const [panelPosition, setPanelPosition] = useState(null);
@@ -79,11 +79,10 @@ export default function MovieCard({
   if (!movie) return null;
 
   const title = movie.title || movie.name || 'Untitled';
-  const poster = imgFailed
-    ? null
-    : isImdb
-      ? movie.poster
-      : getPosterUrl(movie.poster_path);
+  const poster = isImdb ? movie.poster : getPosterUrl(movie.poster_path);
+  const posterThumbnail = !isImdb && movie.poster_path
+    ? getPosterUrl(movie.poster_path, 92)
+    : null;
   const backdrop = getBackdropUrl(movie.backdrop_path, 780);
   const knownLogo = movie.logo_path
     ? getImageUrl(movie.logo_path, 342)
@@ -228,23 +227,16 @@ export default function MovieCard({
                  focus-visible:ring-2 focus-visible:ring-brand ${onDragStart ? 'cursor-grab active:cursor-grabbing' : ''}`}
     >
       {/* Poster / fallback backdrop */}
-      {poster ? (
-        <img
-          src={poster}
-          alt={`${title} poster`}
-          loading="lazy"
-          decoding="async"
-          onError={() => setImgFailed(true)}
-          className="absolute inset-0 h-full w-full rounded-md object-cover transition-[filter] duration-200
-                     md:group-hover:blur-[2px] md:group-hover:brightness-50
-                     md:group-focus-visible:blur-[2px] md:group-focus-visible:brightness-50"
-        />
-      ) : (
-        <div className={`absolute inset-0 rounded-md bg-gradient-to-br ${gradient} opacity-80 transition-[filter] duration-200
-                        md:group-hover:blur-[2px] md:group-hover:brightness-50
-                        md:group-focus-visible:blur-[2px] md:group-focus-visible:brightness-50`}
-             aria-hidden="true" />
-      )}
+      <PosterImage
+        src={poster}
+        thumbnailSrc={posterThumbnail}
+        alt={`${title} poster`}
+        fill
+        className="rounded-md transition-[filter] duration-200
+                   md:group-hover:blur-[2px] md:group-hover:brightness-50
+                   md:group-focus-visible:blur-[2px] md:group-focus-visible:brightness-50"
+        fallback={<span className={`h-full w-full bg-gradient-to-br ${gradient} opacity-80`} aria-hidden="true" />}
+      />
 
       {/* Card content */}
       <div className="relative flex h-full flex-col justify-end bg-gradient-to-t from-black/80 via-black/20 to-transparent p-3">
@@ -373,7 +365,13 @@ export default function MovieCard({
             {backdrop ? (
               <img src={backdrop} alt="" loading="lazy" className="h-full w-full object-cover" />
             ) : poster ? (
-              <img src={poster} alt="" loading="lazy" className="h-full w-full object-cover" />
+              <PosterImage
+                src={poster}
+                thumbnailSrc={posterThumbnail}
+                alt=""
+                className="h-full w-full aspect-auto"
+                fallback={<span className={`h-full w-full bg-gradient-to-br ${gradient}`} aria-hidden="true" />}
+              />
             ) : (
               <span className={`block h-full w-full bg-gradient-to-br ${gradient}`} aria-hidden="true" />
             )}

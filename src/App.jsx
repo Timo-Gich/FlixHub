@@ -26,6 +26,7 @@ import DiscoverPage from './pages/DiscoverPage';
 import GenrePage from './pages/GenrePage';
 import ReviewsPage from './pages/ReviewsPage';
 import useSpatialNavigation from './hooks/useSpatialNavigation';
+import { useAuth } from './context/AuthContext';
 
 // Live TV pages are loaded on demand so the heavy Vidstack player stays out of
 // the initial bundle for the movies/series browsing routes.
@@ -89,6 +90,17 @@ function SpatialNavigation() {
   return null;
 }
 
+function SessionExpiryRedirect() {
+  const { sessionExpired } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (sessionExpired) navigate('/login', { replace: true });
+  }, [sessionExpired, navigate]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -96,6 +108,7 @@ export default function App() {
     <BrowserRouter>
       <NotificationsProvider>
       <VercelAnalytics />
+      <SessionExpiryRedirect />
       <ScrollMem />
       <SpatialNavigation />
       <Suspense

@@ -6,6 +6,7 @@
 // ----------------------------------------------------------------------------
 
 import { getSupabase } from './supabaseClient';
+import { isAuthError } from './authService';
 
 export const AVATAR_BUCKET = 'avatars';
 const MAX_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -77,6 +78,7 @@ export async function fetchProfileAvatar(userId) {
   const sb = getSupabase();
   if (!sb || !userId) return null;
   const { data, error } = await sb.from('profiles').select('avatar_url').eq('id', userId).maybeSingle();
+  if (error && isAuthError(error)) throw error;
   if (error) return null;
   return data?.avatar_url || null;
 }

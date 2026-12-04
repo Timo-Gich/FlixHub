@@ -5,6 +5,22 @@
 
 import { getSupabase } from './supabaseClient';
 
+const AUTH_ERROR_CODES = new Set([
+  'invalid_grant',
+  'invalid_token',
+  'refresh_token_already_used',
+  'refresh_token_not_found',
+  'session_not_found',
+  'user_not_found',
+  'PGRST301',
+]);
+
+export function isAuthError(error) {
+  return error?.status === 401
+    || AUTH_ERROR_CODES.has(error?.code)
+    || error?.name === 'AuthSessionMissingError';
+}
+
 export async function signInWithGoogle() {
   const sb = getSupabase();
   if (!sb) throw new Error('Accounts are not configured yet.');

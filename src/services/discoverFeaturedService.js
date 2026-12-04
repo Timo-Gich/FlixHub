@@ -3,6 +3,7 @@ import {
   fetchMovieDetails,
   fetchTVDetails,
 } from './tmdbService';
+import { getSupabase } from './supabaseClient';
 
 const FEATURED_STORAGE_PREFIX = 'flixhub.discoverFeatured.';
 const SURPRISE_STORAGE_KEY = 'flixhub.discoverSurprise';
@@ -37,10 +38,25 @@ function readStore(scopeKey) {
 }
 
 export function getDiscoverDayKey(date = new Date()) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return date.toISOString().slice(0, 10);
+}
+
+function validateFeaturedSelection(selection, dayKey) {
+  if (
+    selection?.day !== dayKey
+    || selection.movie?.id == null
+    || (selection.movie.media_type !== 'movie' && selection.movie.media_type !== 'tv')
+  ) {
+    throw new Error('The saved daily pick is invalid.');
+  }
+  return selection;
+}
+
+function throwFeaturedSyncError(error) {
+  if (error?.code === 'PGRST205' || error?.code === '42P01') {
+    throw new Error('Cross-device daily picks are not set up. Run supabase/discover-daily-picks-migration.sql in Supabase.');
+  }
+  throw error;
 }
 
 export function readDailyFeatured(dayKey, scopeKey) {
@@ -50,6 +66,35 @@ export function readDailyFeatured(dayKey, scopeKey) {
     && (featured.movie.media_type === 'movie' || featured.movie.media_type === 'tv')
     ? featured
     : null;
+}
+
+export async function readCloudDailyFeatured(userId, dayKey) {
+  const sb = getSupabase();
+  if (!sb || !userId) return null;
+  const { data, error } = await sb.from('discover_daily_picks')
+    .select('selection')
+    .eq('user_id', userId)
+    .eq('day', dayKey)
+    .maybeSingle();
+  if (error) throwFeaturedSyncError(error);
+  return data ? validateFeaturedSelection(data.selection, dayKey) : null;
+}
+
+export async function persistCloudDailyFeatured(userId, selection) {
+  const sb = getSupabase();
+  if (!sb || !userId) return selection;
+  const { error } = await sb.from('discover_daily_picks').upsert({
+    user_id: userId,
+    day: selection.day,
+    selection,
+  }, {
+    onConflict: 'user_id,day',
+    ignoreDuplicates: true,
+  });
+  if (error) throwFeaturedSyncError(error);
+  const saved = await readCloudDailyFeatured(userId, selection.day);
+  if (!saved) throw new Error('The daily pick could not be saved.');
+  return saved;
 }
 
 function dayDistance(dayKey, earlierDayKey) {

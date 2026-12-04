@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
+import { isAuthError } from '../services/authService';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   enablePushNotifications,
@@ -17,7 +18,7 @@ import Toast from '../components/Toast';
 const NotificationsContext = createContext(null);
 
 export function NotificationsProvider({ children }) {
-  const { user, session } = useAuth();
+  const { user, session, invalidateSession } = useAuth();
   const userId = user?.id ?? null;
   const [notifications, setNotifications] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_NOTIFICATION_SETTINGS);
@@ -64,14 +65,18 @@ export function NotificationsProvider({ children }) {
         items.forEach((item) => seenNotificationIds.current.add(item.id));
       } catch (loadError) {
         if (cancelled) return;
+        if (isAuthError(loadError)) {
+          await invalidateSession(userId);
+          return;
+        }
         console.error('[notifications] failed to load notification data', loadError);
-        setError('Notifications could not be loaded. Apply the latest supabase/schema.sql migration.');
+        setError('Notifications could not be loaded. Please try again.');
       } finally {
         if (!cancelled) setReady(true);
       }
     })();
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, invalidateSession]);
 
   const receiveNotification = useCallback((notification, show = true) => {
     if (seenNotificationIds.current.has(notification.id)) return;
@@ -126,7 +131,7 @@ export function NotificationsProvider({ children }) {
       return saved;
     } catch (saveError) {
       console.error('[notifications] failed to save notification settings', saveError);
-      setError('Could not save notification preferences. Apply the latest supabase/schema.sql migration.');
+      setError('Could not save notification preferences. Please try again.');
       throw saveError;
     }
   }, [userId]);

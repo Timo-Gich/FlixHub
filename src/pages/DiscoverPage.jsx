@@ -9,10 +9,13 @@ import { useLibrary } from '../hooks/useLibrary.jsx';
 import { useMovieData } from '../hooks/useMovieData';
 import {
   getDiscoverDayKey,
+  persistCloudDailyFeatured,
   persistDailyFeatured,
+  readCloudDailyFeatured,
   readDailyFeatured,
   selectDailyFeatured,
 } from '../services/discoverFeaturedService';
+import { isAuthError } from '../services/authService';
 import {
   fetchGenreArtwork,
   GENRE_ARTWORK_WEEK_MS,
@@ -295,7 +298,7 @@ function GenreCard({ genre, mediaType, index, to, artworkWeek }) {
 export default function DiscoverPage() {
   const [searchParams] = useSearchParams();
   const location = useLocation();
-  const { loading: authLoading, user } = useAuth();
+  const { loading: authLoading, user, invalidateSession } = useAuth();
   const { history, watchLater, syncing } = useLibrary();
   const featuredScope = user?.id ?? 'guest';
   const [dayKey, setDayKey] = useState(getDiscoverDayKey);
@@ -349,7 +352,7 @@ export default function DiscoverPage() {
 
   useEffect(() => {
     const now = new Date();
-    const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const nextDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
     const timer = setTimeout(() => setDayKey(getDiscoverDayKey()), nextDay.getTime() - now.getTime());
     return () => clearTimeout(timer);
   }, [dayKey]);
@@ -364,18 +367,6 @@ export default function DiscoverPage() {
   }, [artworkWeek]);
 
   useEffect(() => {
-    const saved = readDailyFeatured(dayKey, featuredScope);
-    if (saved) {
-      setFeaturedState({
-        selection: saved,
-        loading: false,
-        error: null,
-        scope: featuredScope,
-        day: dayKey,
-      });
-      return undefined;
-    }
-
     if (authLoading || syncing) {
       setFeaturedState({
         selection: null,
@@ -395,8 +386,37 @@ export default function DiscoverPage() {
       scope: featuredScope,
       day: dayKey,
     });
-    selectDailyFeatured({ dayKey, history, watchLater, scopeKey: featuredScope })
-      .then((selection) => {
+    const loadFeatured = async () => {
+      try {
+        let selection;
+        if (featuredScope === 'guest') {
+          selection = readDailyFeatured(dayKey, featuredScope);
+        } else {
+          try {
+            selection = await readCloudDailyFeatured(featuredScope, dayKey);
+          } catch (error) {
+            if (isAuthError(error)) {
+              await invalidateSession(featuredScope);
+              return;
+            }
+            throw error;
+          }
+        }
+        if (!active) return;
+        if (!selection) {
+          selection = await selectDailyFeatured({ dayKey, history, watchLater, scopeKey: featuredScope });
+          if (featuredScope !== 'guest') {
+            try {
+              selection = await persistCloudDailyFeatured(featuredScope, selection);
+            } catch (error) {
+              if (isAuthError(error)) {
+                await invalidateSession(featuredScope);
+                return;
+              }
+              throw error;
+            }
+          }
+        }
         if (!active) return;
         const persisted = persistDailyFeatured(selection, featuredScope);
         setFeaturedState({
@@ -406,8 +426,7 @@ export default function DiscoverPage() {
           scope: featuredScope,
           day: dayKey,
         });
-      })
-      .catch((error) => {
+      } catch (error) {
         if (active) {
           setFeaturedState({
             selection: null,
@@ -417,12 +436,14 @@ export default function DiscoverPage() {
             day: dayKey,
           });
         }
-      });
+      }
+    };
+    loadFeatured();
 
     return () => {
       active = false;
     };
-  }, [authLoading, dayKey, featuredRetry, featuredScope, historyKey, syncing, watchLaterKey]);
+  }, [authLoading, dayKey, featuredRetry, featuredScope, historyKey, invalidateSession, syncing, watchLaterKey]);
 
   const activeFeatured = featuredState.scope === featuredScope
     && featuredState.selection?.day === dayKey

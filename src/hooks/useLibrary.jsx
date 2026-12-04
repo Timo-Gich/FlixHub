@@ -17,6 +17,7 @@ import {
 } from '../services/cloudLibrary';
 import { mergeWatchLater, mergeHistory, mergeFavoritesLive } from '../services/mergeLibrary';
 import { getSupabase } from '../services/supabaseClient';
+import { isAuthError } from '../services/authService';
 import {
   clearHistoryCache,
   clearPendingGuestLibrary,
@@ -134,7 +135,7 @@ export function useLibrary() {
   return ctx;
 }
 function useLibraryState() {
-  const { user, isGuest } = useAuth();
+  const { user, isGuest, invalidateSession } = useAuth();
   const userId = user?.id ?? null;
   const activeUserId = useRef(userId);
   const [watchLater, setWatchLater] = useState(() => local.getWatchLater());
@@ -206,6 +207,7 @@ function useLibraryState() {
   // Cloud snapshots replace the mirror. Only explicitly marked guest data may
   // be merged, and only during the user's first successful cloud sync.
   useEffect(() => {
+    setLibraryError('');
     if (!userId) {
       setWatchLaterValue(local.getWatchLater());
       setCollectionsValue(local.getCollections());
@@ -264,6 +266,10 @@ function useLibraryState() {
           try { localStorage.setItem(`${MERGED_FLAG}:${userId}`, String(Date.now())); } catch { /* ignore */ }
         }
       } catch (err) {
+        if (isAuthError(err)) {
+          await invalidateSession(userId);
+          return;
+        }
         console.error('[library] cloud sync failed', err);
         showLibraryError('Your library could not be synced. Please try again.');
       } finally {
@@ -271,7 +277,7 @@ function useLibraryState() {
       }
     })();
     return () => { cancelled = true; };
-  }, [userId, applyCloudLibrary, showLibraryError, setWatchLaterValue, setCollectionsValue, setHistoryValue, setFavoritesLiveValue]);
+  }, [userId, applyCloudLibrary, invalidateSession, showLibraryError, setWatchLaterValue, setCollectionsValue, setHistoryValue, setFavoritesLiveValue]);
 
   // Real-time: reflect writes from other devices on the same account.
   // One shared channel per user (see attachRealtime) — every hook instance
@@ -284,7 +290,8 @@ function useLibraryState() {
         const cloud = await fetchCloudLibrary(userId);
         if (active) applyCloudLibrary(cloud);
       } catch (err) {
-        console.warn('[library] realtime refresh failed', err);
+        if (isAuthError(err)) await invalidateSession(userId);
+        else console.warn('[library] realtime refresh failed', err);
       }
     };
     const detach = attachRealtime(userId, reload);
@@ -292,7 +299,7 @@ function useLibraryState() {
       active = false;
       detach();
     };
-  }, [userId, applyCloudLibrary]);
+  }, [userId, applyCloudLibrary, invalidateSession]);
 
   const flushProgress = useCallback(async () => {
     if (!userId || pendingProgress.current.size === 0) return;

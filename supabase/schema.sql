@@ -61,6 +61,15 @@ create table if not exists public.favorites_live (
   primary key (user_id, channel_id)
 );
 
+-- A single canonical Discover pick per user and UTC day, shared across devices.
+create table if not exists public.discover_daily_picks (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null,
+  selection jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
+
 -- In-app notification preferences and per-user notifications.
 create table if not exists public.notification_settings (
   user_id uuid primary key references auth.users (id) on delete cascade,
@@ -135,6 +144,7 @@ alter table public.collections enable row level security;
 alter table public.watchlist_items enable row level security;
 alter table public.history_items enable row level security;
 alter table public.favorites_live enable row level security;
+alter table public.discover_daily_picks enable row level security;
 alter table public.notification_settings enable row level security;
 alter table public.notifications enable row level security;
 alter table public.push_subscriptions enable row level security;
@@ -161,6 +171,10 @@ create policy "history owner" on public.history_items
 
 drop policy if exists "favorites live owner" on public.favorites_live;
 create policy "favorites live owner" on public.favorites_live
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "discover daily picks owner" on public.discover_daily_picks;
+create policy "discover daily picks owner" on public.discover_daily_picks
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 drop policy if exists "notification settings owner" on public.notification_settings;

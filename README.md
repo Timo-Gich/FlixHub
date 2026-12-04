@@ -115,6 +115,7 @@ flixhub/
       authService.js        # Google OAuth + email magic link
       avatarService.js      # Avatar upload via Supabase Storage
       cloudLibrary.js       # Supabase library read/write adapter
+      discoverFeaturedService.js # Daily Discover pick selection and persistence
       imdbService.js        # IMDb search with localStorage caching
       libraryService.js     # localStorage library persistence
       liveTvService.js      # Client for the Live TV backend
@@ -132,6 +133,7 @@ flixhub/
   supabase/
     schema.sql              # Database schema (profiles, watchlist, history, etc.)
     collections-migration.sql # Add collections to an existing Supabase project
+    discover-daily-picks-migration.sql # Sync daily Discover picks across devices
   docs/                     # Documentation
   index.html
   vercel.json               # Vercel deployment config (without Vercel Cron)
@@ -207,7 +209,7 @@ All variables are defined in `.env` (copy from `.env.example`).
 
 When both are set, the app switches from guest mode to signed-in mode. When either is missing, the app runs in guest-only mode using localStorage.
 
-For a new Supabase project, run [`supabase/schema.sql`](./supabase/schema.sql) in the SQL Editor. To add Collections to an existing project, run [`supabase/collections-migration.sql`](./supabase/collections-migration.sql) first; it adds owner-only RLS and enables collection realtime events.
+For a new Supabase project, run [`supabase/schema.sql`](./supabase/schema.sql) in the SQL Editor. On an existing project, run [`supabase/discover-daily-picks-migration.sql`](./supabase/discover-daily-picks-migration.sql) to enable cross-device daily Discover picks. To add Collections to an existing project, run [`supabase/collections-migration.sql`](./supabase/collections-migration.sql) first; it adds owner-only RLS and enables collection realtime events.
 
 ### Server-side (push notifications)
 

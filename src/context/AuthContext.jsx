@@ -124,7 +124,8 @@ export function AuthProvider({ children }) {
         setLoading(false);
       }
     })();
-    const { data: sub } = sb.auth.onAuthStateChange((_event, next) => {
+    const { data: sub } = sb.auth.onAuthStateChange((event, next) => {
+      if (event === 'SIGNED_OUT') clearLibraryCache();
       authEventReceived = true;
       applySession(next ?? null);
       setLoading(false);

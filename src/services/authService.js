@@ -4,6 +4,7 @@
 // ----------------------------------------------------------------------------
 
 import { getSupabase } from './supabaseClient';
+import { clearLibraryCache } from './libraryService';
 
 const AUTH_ERROR_CODES = new Set([
   'invalid_grant',
@@ -43,9 +44,11 @@ export async function signInWithEmail(email) {
 
 export async function signOut() {
   const sb = getSupabase();
-  if (!sb) return;
-  const { error } = await sb.auth.signOut();
-  if (error) throw error;
+  if (sb) {
+    const { error } = await sb.auth.signOut();
+    if (error) throw error;
+  }
+  clearLibraryCache();
 }
 
 export async function deleteAccount() {

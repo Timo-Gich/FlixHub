@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import DiscoverResults from '../components/DiscoverResults';
 import Navbar from '../components/Navbar';
@@ -34,6 +34,7 @@ export default function GenrePage() {
   const goBack = useAppBack();
   const navigationType = useNavigationType();
   const [switchNotice, setSwitchNotice] = useState('');
+  const [showScrollTop, setShowScrollTop] = useState(false);
   const validMediaType = routeMediaType === 'movie' || routeMediaType === 'tv';
   const mediaType = validMediaType ? routeMediaType : 'movie';
   const {
@@ -54,6 +55,13 @@ export default function GenrePage() {
   const minRating = searchParams.get('rating') ?? '';
   const sortBy = searchParams.get('sort') ?? 'popularity.desc';
   const yearRangeInvalid = Boolean(yearFrom && yearTo && Number(yearFrom) > Number(yearTo));
+
+  useEffect(() => {
+    const updateVisibility = () => setShowScrollTop(window.scrollY > 600);
+    updateVisibility();
+    window.addEventListener('scroll', updateVisibility, { passive: true });
+    return () => window.removeEventListener('scroll', updateVisibility);
+  }, []);
 
   const updateFilter = (key, value) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -270,6 +278,22 @@ export default function GenrePage() {
           </>
         )}
       </main>
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Back to top"
+          title="Back to top"
+          className="fixed bottom-20 right-4 z-40 flex h-10 w-10 items-center justify-center rounded-full
+                     border border-white/10 bg-ink-raised/80 text-white/70 shadow-lg backdrop-blur
+                     transition hover:border-white/25 hover:bg-ink-raised hover:text-white
+                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand md:bottom-6"
+        >
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="m6 14 6-6 6 6" />
+          </svg>
+        </button>
+      )}
     </div>
   );
 }

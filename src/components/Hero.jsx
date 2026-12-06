@@ -12,7 +12,7 @@ import { useMovieData } from '../hooks/useMovieData';
 import { gradients } from '../data/movies';
 
 const MAX_SLIDES = 10; // Number of trending titles in the carousel.
-const ROTATE_MS = 10000; // Autoplay interval.
+const ROTATE_MS = 15000; // Autoplay interval.
 const heroLogoCache = new Map();
 let activeHeroIndex = 0;
 

@@ -13,6 +13,7 @@ import '@vidstack/react/player/styles/base.css';
 import '@vidstack/react/player/styles/default/theme.css';
 import '@vidstack/react/player/styles/default/layouts/video.css';
 import useAppBack from '../hooks/useAppBack';
+import useDelayedLoadingMessage, { SLOW_LOADING_MESSAGE } from '../hooks/useDelayedLoadingMessage';
 import ServerDropdown from './ServerDropdown';
 
 const STARTUP_TIMEOUT_MS = 90000;
@@ -64,6 +65,10 @@ export default function LiveVideoPlayer({
   const playerSrc = channel && activeServer
     ? activeServer.urlBuilder(channel.id, channel)
     : '';
+  const iframeLoading = Boolean(
+    channel && activeServer?.type === 'iframe' && loadedIframeSrc !== playerSrc,
+  );
+  const showSlowLoadingMessage = useDelayedLoadingMessage(iframeLoading, playerSrc);
 
   useEffect(() => {
     if (!servers.some((server) => server.id === activeServerId)) {
@@ -245,13 +250,18 @@ export default function LiveVideoPlayer({
               {loadedIframeSrc !== playerSrc && (
                 <div
                   role="status"
-                  className="absolute inset-0 z-10 flex items-center justify-center bg-ink/80"
+                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-ink/80"
                 >
                   <span
                     className="h-10 w-10 animate-spin rounded-full border-4 border-brand border-t-transparent"
                     aria-hidden="true"
                   />
                   <span className="sr-only">Loading player…</span>
+                  {showSlowLoadingMessage && (
+                    <p className="max-w-sm px-6 text-center text-sm text-muted">
+                      {SLOW_LOADING_MESSAGE}
+                    </p>
+                  )}
                 </div>
               )}
             </>

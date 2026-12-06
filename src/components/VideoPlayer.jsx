@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import useEmbedServer from '../hooks/useEmbedServer';
 import useAppBack from '../hooks/useAppBack';
+import useDelayedLoadingMessage, { SLOW_LOADING_MESSAGE } from '../hooks/useDelayedLoadingMessage';
 import ServerDropdown from './ServerDropdown';
 
 // Third-party player notice visibility timing.
@@ -76,6 +77,10 @@ export default function VideoPlayer({
   // actually needs an IMDb id (avoids flashing on Server 1 / Server 3).
   const activeServer = activeServers.find((s) => s.id === activeServerId);
   const showSpinner = playerLoading || (imdbLoading && activeServer?.usesImdb);
+  const showSlowLoadingMessage = useDelayedLoadingMessage(
+    showSpinner,
+    `${activeServerId}:${source ?? ''}`,
+  );
 
   return (
     <div className="relative flex min-h-screen flex-col bg-ink text-foreground">
@@ -168,13 +173,18 @@ export default function VideoPlayer({
         {showSpinner && (
           <div
             role="status"
-            className="absolute inset-0 z-10 flex items-center justify-center bg-ink/80"
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-ink/80"
           >
             <span
               className="h-10 w-10 animate-spin rounded-full border-4 border-brand border-t-transparent"
               aria-hidden="true"
             />
             <span className="sr-only">Loading player…</span>
+            {showSlowLoadingMessage && (
+              <p className="max-w-sm px-6 text-center text-sm text-muted">
+                {SLOW_LOADING_MESSAGE}
+              </p>
+            )}
           </div>
         )}
 

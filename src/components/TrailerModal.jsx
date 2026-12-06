@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import useDelayedLoadingMessage, { SLOW_LOADING_MESSAGE } from '../hooks/useDelayedLoadingMessage';
 
 export default function TrailerModal({ videoKey, title, onClose }) {
   const [playerLoading, setPlayerLoading] = useState(true);
+  const showSlowLoadingMessage = useDelayedLoadingMessage(playerLoading, videoKey);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -42,13 +44,18 @@ export default function TrailerModal({ videoKey, title, onClose }) {
           {playerLoading && (
             <div
               role="status"
-              className="absolute inset-0 z-10 flex items-center justify-center bg-ink/80"
+              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-ink/80"
             >
               <span
                 className="h-10 w-10 animate-spin rounded-full border-4 border-brand border-t-transparent"
                 aria-hidden="true"
               />
               <span className="sr-only">Loading trailer…</span>
+              {showSlowLoadingMessage && (
+                <p className="max-w-sm px-6 text-center text-sm text-muted">
+                  {SLOW_LOADING_MESSAGE}
+                </p>
+              )}
             </div>
           )}
           <iframe

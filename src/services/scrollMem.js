@@ -16,29 +16,29 @@ export function isPlayerPath(pathname) {
   return PLAYER_PREFIXES.some((seg) => pathname.startsWith(seg));
 }
 
-/** Persist the current page's vertical scroll offset for `pathname`. */
-export function saveScroll(pathname) {
+/** Persist the current history entry's vertical scroll offset. */
+export function saveScroll(entryKey) {
   try {
-    sessionStorage.setItem(PREFIX + pathname, String(window.scrollY));
+    sessionStorage.setItem(PREFIX + entryKey, String(window.scrollY));
   } catch {
     /* storage unavailable — ignore */
   }
 }
 
-/** Read the saved scroll offset for `pathname` (0 when none / unavailable). */
-export function readScroll(pathname) {
+/** Read the saved history-entry scroll offset (0 when none / unavailable). */
+export function readScroll(entryKey) {
   try {
-    const raw = sessionStorage.getItem(PREFIX + pathname);
+    const raw = sessionStorage.getItem(PREFIX + entryKey);
     return raw == null ? 0 : Number(raw);
   } catch {
     return 0;
   }
 }
 
-/** Remove any saved offset for `pathname`. */
-export function clearScroll(pathname) {
+/** Remove any saved offset for a history entry. */
+export function clearScroll(entryKey) {
   try {
-    sessionStorage.removeItem(PREFIX + pathname);
+    sessionStorage.removeItem(PREFIX + entryKey);
   } catch {
     /* ignore */
   }

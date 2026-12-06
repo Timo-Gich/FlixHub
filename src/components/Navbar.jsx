@@ -9,6 +9,7 @@ import SearchSuggestions from './SearchSuggestions';
 import useVoiceSearch from '../hooks/useVoiceSearch';
 import { searchAllWithImdb } from '../services/searchService';
 import { cacheImdbItem } from '../services/imdbService';
+import useAppBack from '../hooks/useAppBack';
 
 const NAV_LINKS = [
   { key: 'home', label: 'Home', to: '/' },
@@ -22,9 +23,16 @@ const NAV_LINKS = [
   { key: 'account', label: 'Account', to: '/account' },
 ];
 
-// Session in-app back stack (module scope so it survives component remounts
-// during normal navigation without being reset on every page render).
-let backStack = [];
+const searchStateByEntry = new Map();
+const MAX_SEARCH_HISTORY = 60;
+
+function rememberSearchState(entryKey, searchState) {
+  searchStateByEntry.delete(entryKey);
+  searchStateByEntry.set(entryKey, searchState);
+  if (searchStateByEntry.size > MAX_SEARCH_HISTORY) {
+    searchStateByEntry.delete(searchStateByEntry.keys().next().value);
+  }
+}
 
 // Monochrome line-style icons used for each hamburger-menu item (consistent set).
 const MENU_ICONS = {
@@ -104,11 +112,15 @@ const MAX_SUGGESTIONS = 6; // Max suggestions returned.
  * The primary nav links live inside the slide-out menu, and the search
  * collapses to an icon on small screens that expands back into the full pill.
  */
-export default function Navbar({ backTo }) {
+export default function Navbar() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const goBack = useAppBack();
+  const restoredSearch = searchStateByEntry.get(location.key);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState(() => restoredSearch?.filter ?? 'all');
   const [theme, setTheme] = useState(() => {
     try {
       const saved = localStorage.getItem('flixhub-theme');
@@ -120,11 +132,11 @@ export default function Navbar({ backTo }) {
   });
 
   // Search state.
-  const [query, setQuery] = useState('');
-  const [submittedQuery, setSubmittedQuery] = useState('');
-  const [results, setResults] = useState([]);
+  const [query, setQuery] = useState(() => restoredSearch?.query ?? '');
+  const [submittedQuery, setSubmittedQuery] = useState(() => restoredSearch?.submittedQuery ?? '');
+  const [results, setResults] = useState(() => restoredSearch?.results ?? []);
   const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState(null);
+  const [searchError, setSearchError] = useState(() => restoredSearch?.searchError ?? null);
   // Debounced query-suggestion state.
   const [suggestions, setSuggestions] = useState([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
@@ -156,8 +168,6 @@ export default function Navbar({ backTo }) {
     setResults([]);
   };
 
-  const navigate = useNavigate();
-  const location = useLocation();
   const { pathname } = location;
   const isLiveTvBrowsePage = pathname === '/live' || pathname === '/live/daddylive';
 
@@ -172,45 +182,18 @@ export default function Navbar({ backTo }) {
     if (isLiveTvBrowsePage) setMobileSearchOpen(false);
   }, [isLiveTvBrowsePage]);
 
-  // Keep an in-app stack of previously visited routes so "back" stays inside
-  // the app (never exiting to an external referrer) and doesn't depend on the
-  // browser's history length, which also counts pages outside this router.
-  const backingRef = useRef(false);
-  const initRef = useRef(false);
-  const prevPathRef = useRef('/');
-
-  useEffect(() => {
-    if (backingRef.current) {
-      // We just returned via the arrow — the target was already popped, so
-      // don't re-seed the stack with the page we came back to.
-      backingRef.current = false;
-      prevPathRef.current = pathname;
-      return;
-    }
-    if (initRef.current) {
-      backStack.push(prevPathRef.current);
-      // Bound session growth so a long browsing session can't balloon memory.
-      if (backStack.length > 60) backStack.shift();
-    }
-    initRef.current = true;
-    prevPathRef.current = pathname;
-  }, [pathname]);
-
   // Show a back arrow on every page except Home and the full-screen players.
   const showBack = pathname !== '/' && !isPlayerPath(pathname);
-  const goBack = () => {
-    const stateTarget = location.state?.from;
-    const targetFromState = typeof stateTarget === 'string'
-      && stateTarget.startsWith('/')
-      && !stateTarget.startsWith('//')
-      && stateTarget !== pathname
-      ? stateTarget
-      : null;
-    const target = backTo ?? targetFromState ?? backStack.pop();
-    backingRef.current = true;
-    if (target && target !== pathname) navigate(target);
-    else navigate('/', { replace: true }); // deep link / fresh session -> Home
-  };
+
+  useEffect(() => {
+    rememberSearchState(location.key, {
+      query,
+      submittedQuery,
+      results,
+      searchError,
+      filter,
+    });
+  }, [filter, location.key, query, results, searchError, submittedQuery]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -346,6 +329,13 @@ export default function Navbar({ backTo }) {
   };
 // Clicking a suggestion or search result goes to its detail/player page.
   const openMovie = (movie) => {
+    rememberSearchState(location.key, {
+      query,
+      submittedQuery,
+      results,
+      searchError,
+      filter,
+    });
     // IMDb-only results open the lightweight IMDb detail page.
     if (movie?.source === 'imdb') {
       if (movie?.imdbId) {

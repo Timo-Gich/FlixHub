@@ -1,5 +1,5 @@
-import { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Suspense, lazy, useEffect, useLayoutEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import { isPlayerPath, saveScroll, readScroll } from './services/scrollMem';
 import HomePage from './pages/HomePage';
@@ -27,6 +27,7 @@ import GenrePage from './pages/GenrePage';
 import ReviewsPage from './pages/ReviewsPage';
 import useSpatialNavigation from './hooks/useSpatialNavigation';
 import { useAuth } from './context/AuthContext';
+import { trackAppLocation } from './services/appNavigation';
 
 // Live TV pages are loaded on demand so the heavy Vidstack player stays out of
 // the initial bundle for the movies/series browsing routes.
@@ -63,24 +64,35 @@ function VercelAnalytics() {
  * Full-screen players are excluded — they ignore scroll restoration.
  */
 function ScrollMem() {
-  const { pathname } = useLocation();
+  const { pathname, key } = useLocation();
 
   // On arrival, restore this page's saved offset (0 for players / first visit).
   useEffect(() => {
-    window.scrollTo(0, isPlayerPath(pathname) ? 0 : readScroll(pathname));
-  }, [pathname]);
+    window.scrollTo(0, isPlayerPath(pathname) ? 0 : readScroll(key));
+  }, [key, pathname]);
 
   // While on a page, follow its scrolling; persist the final offset on leave.
   useEffect(() => {
     if (isPlayerPath(pathname)) return;
-    const onScroll = () => saveScroll(pathname);
+    const onScroll = () => saveScroll(key);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
-      saveScroll(pathname); // capture the position we're leaving from
+      saveScroll(key);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname]);
+  }, [key, pathname]);
+
+  return null;
+}
+
+function AppNavigationHistory() {
+  const location = useLocation();
+  const navigationType = useNavigationType();
+
+  useLayoutEffect(() => {
+    trackAppLocation(location, navigationType);
+  }, [location, navigationType]);
 
   return null;
 }
@@ -108,6 +120,7 @@ export default function App() {
     <BrowserRouter>
       <NotificationsProvider>
       <VercelAnalytics />
+      <AppNavigationHistory />
       <SessionExpiryRedirect />
       <ScrollMem />
       <SpatialNavigation />

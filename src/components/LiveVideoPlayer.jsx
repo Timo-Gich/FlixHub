@@ -12,6 +12,7 @@ import {
 import '@vidstack/react/player/styles/base.css';
 import '@vidstack/react/player/styles/default/theme.css';
 import '@vidstack/react/player/styles/default/layouts/video.css';
+import useAppBack from '../hooks/useAppBack';
 import ServerDropdown from './ServerDropdown';
 
 const STARTUP_TIMEOUT_MS = 90000;
@@ -40,6 +41,7 @@ export default function LiveVideoPlayer({
   serverPreferenceKey,
   missing = false,
 }) {
+  const goBack = useAppBack();
   const [activeServerId, setActiveServerId] = useState(() => {
     const storedServerId = serverPreferenceKey
       ? localStorage.getItem(serverPreferenceKey)
@@ -167,8 +169,9 @@ export default function LiveVideoPlayer({
   return (
     <>
       <div className="flex items-center gap-3 border-b border-ink-border bg-ink-raised px-3 py-2.5 text-sm shadow-md">
-        <Link
-          to={backHref}
+        <button
+          type="button"
+          onClick={goBack}
           className="inline-flex w-fit shrink-0 items-center gap-2 rounded-md bg-ink-raised px-3 py-1.5 font-semibold text-white ring-1 ring-ink-border transition hover:bg-brand"
         >
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor"
@@ -176,7 +179,7 @@ export default function LiveVideoPlayer({
             <path d="M19 12H5M12 19l-7-7 7-7" />
           </svg>
           Back to Live TV
-        </Link>
+        </button>
         <span className="min-w-0 flex-1 truncate text-muted">Live · {channel?.name || 'Channel'}</span>
         <ServerDropdown
           servers={servers}

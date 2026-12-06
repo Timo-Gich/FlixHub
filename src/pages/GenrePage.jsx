@@ -6,6 +6,7 @@ import SectionHeading from '../components/SectionHeading';
 import { LANGUAGES, SORT_OPTIONS } from '../data/discoverFilters';
 import { slugifyGenre } from '../data/genreVisuals';
 import { useMovieData } from '../hooks/useMovieData';
+import useAppBack from '../hooks/useAppBack';
 import { fetchGenres } from '../services/tmdbService';
 
 const GENRE_EQUIVALENTS = {
@@ -30,6 +31,7 @@ export default function GenrePage() {
   const { mediaType: routeMediaType, genreSlug } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const goBack = useAppBack();
   const navigationType = useNavigationType();
   const [switchNotice, setSwitchNotice] = useState('');
   const validMediaType = routeMediaType === 'movie' || routeMediaType === 'tv';
@@ -93,8 +95,9 @@ export default function GenrePage() {
     <div className="min-h-screen bg-ink text-foreground">
       <Navbar />
       <main className="mx-auto w-full max-w-[1600px] px-4 pb-16 pt-28 sm:px-8">
-        <Link
-          to={discoverPath}
+        <button
+          type="button"
+          onClick={goBack}
           className="mb-6 inline-flex items-center gap-2 rounded-full border border-ink-border px-4 py-2
                      text-sm font-semibold text-muted transition hover:border-brand hover:text-white"
         >
@@ -102,7 +105,7 @@ export default function GenrePage() {
             <path d="M19 12H5m7 7-7-7 7-7" />
           </svg>
           Back to Discover
-        </Link>
+        </button>
 
         {genresLoading && (
           <div className="mb-8 h-64 animate-pulse rounded-2xl bg-ink-raised sm:h-80" aria-label="Loading genre" />

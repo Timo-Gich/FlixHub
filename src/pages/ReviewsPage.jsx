@@ -1,9 +1,10 @@
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import ReviewCard from '../components/ReviewCard';
 import { useMovieData } from '../hooks/useMovieData';
+import useAppBack from '../hooks/useAppBack';
 import {
   fetchMovieDetails,
   fetchTVDetails,
@@ -11,6 +12,7 @@ import {
 } from '../services/tmdbService';
 
 export default function ReviewsPage({ mediaType }) {
+  const goBack = useAppBack();
   const { id } = useParams();
   const [page, setPage] = useState(1);
   const [reviews, setReviews] = useState([]);
@@ -44,15 +46,16 @@ export default function ReviewsPage({ mediaType }) {
 
   return (
     <div className="min-h-screen bg-ink text-foreground">
-      <Navbar backTo={detailPath} />
+      <Navbar />
       <main className="mx-auto min-h-[70vh] w-full max-w-5xl px-4 py-6 sm:px-8">
-        <Link
-          to={detailPath}
+        <button
+          type="button"
+          onClick={goBack}
           className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-brand-light transition hover:text-white"
         >
           <span aria-hidden="true">←</span>
           Back to {titleName}
-        </Link>
+        </button>
 
         <div className="mb-4">
           <h1 className="text-xl font-black text-white sm:text-2xl">Reviews</h1>

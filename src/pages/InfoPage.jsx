@@ -1,6 +1,7 @@
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import useAppBack from '../hooks/useAppBack';
 
 const PAGE_CONTENT = {
   about: {
@@ -99,14 +100,15 @@ const PAGE_CONTENT = {
 export default function InfoPage() {
   const { page } = useParams();
   const content = PAGE_CONTENT[page] ?? PAGE_CONTENT.about;
+  const goBack = useAppBack();
 
   return (
     <div className="min-h-screen bg-ink text-foreground">
       <Navbar />
       <main className="mx-auto w-full max-w-4xl px-4 pb-20 pt-32 sm:px-8">
-        <Link to="/" className="text-sm font-semibold text-brand-light transition hover:text-white">
+        <button type="button" onClick={goBack} className="text-sm font-semibold text-brand-light transition hover:text-white">
           ← Back to FlixHub
-        </Link>
+        </button>
         <header className="mt-8 border-b border-ink-border pb-10">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand">{content.eyebrow}</p>
           <h1 className="mt-3 text-4xl font-black tracking-tight text-white sm:text-5xl">{content.title}</h1>

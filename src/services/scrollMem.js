@@ -13,7 +13,11 @@ const PLAYER_PREFIXES = ['/watch', '/live/'];
 
 /** True for full-screen players that shouldn't restore/save scroll. */
 export function isPlayerPath(pathname) {
-  return PLAYER_PREFIXES.some((seg) => pathname.startsWith(seg));
+  return PLAYER_PREFIXES.some((seg) => (
+    seg === '/watch'
+      ? pathname === seg || pathname.startsWith(`${seg}/`)
+      : pathname.startsWith(seg)
+  ));
 }
 
 /** Persist the current history entry's vertical scroll offset. */

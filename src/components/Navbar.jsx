@@ -174,9 +174,8 @@ export default function Navbar() {
   // Routes that are self-contained players with their own contextual "Back"
   // button (in the player bar). The global arrow is hidden there so each
   // screen ends up with exactly one back affordance.
-  const PLAYER_PREFIXES = ['/watch', '/live/'];
   const isPlayerPath = (p) =>
-    !isLiveTvBrowsePage && PLAYER_PREFIXES.some((seg) => p.startsWith(seg));
+    !isLiveTvBrowsePage && (p === '/watch' || p.startsWith('/watch/') || p.startsWith('/live/'));
 
   useEffect(() => {
     if (isLiveTvBrowsePage) setMobileSearchOpen(false);

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { isAuthError } from '../services/authService';
+import ConfirmDialog from './ConfirmDialog';
 import {
   cancelTitleReminder,
   fetchTitleReminder,
@@ -19,6 +20,7 @@ export default function TitleReminderButton({
 }) {
   const { user, loading: authLoading, invalidateSession } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [isSet, setIsSet] = useState(false);
   const [loading, setLoading] = useState(Boolean(user));
   const [busy, setBusy] = useState(false);
@@ -92,7 +94,7 @@ export default function TitleReminderButton({
   if (!canSet && !isSet && !error) return null;
 
   return (
-    <div className="flex flex-col items-center gap-2 md:items-start">
+    <div className="relative inline-flex">
       <button
         type="button"
         onClick={toggleReminder}
@@ -124,18 +126,18 @@ export default function TitleReminderButton({
         </svg>
         {loading || authLoading ? 'Loading…' : isSet ? 'Reminder Set' : 'Notify Me'}
       </button>
-      {signInPrompt && !user && (
-        <p className="max-w-64 text-center text-xs text-muted md:text-left">
-          Sign in to save this reminder across devices.{' '}
-          <Link
-            to="/login"
-            state={{ from: `${location.pathname}${location.search}${location.hash}` }}
-            className="font-semibold text-brand-light underline hover:text-white"
-          >
-            Sign in
-          </Link>
-        </p>
-      )}
+      <ConfirmDialog
+        open={signInPrompt && !user}
+        title="Sign in to set reminders"
+        message="Sign in to save this reminder across devices."
+        confirmLabel="Sign in"
+        cancelLabel="Not now"
+        danger={false}
+        onClose={() => setSignInPrompt(false)}
+        onConfirm={() => navigate('/login', {
+          state: { from: `${location.pathname}${location.search}${location.hash}` },
+        })}
+      />
       {error && <p role="alert" className="max-w-64 text-center text-xs text-brand-light md:text-left">{error}</p>}
     </div>
   );

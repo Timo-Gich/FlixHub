@@ -1,5 +1,6 @@
 import { Receiver } from '@upstash/qstash';
 import { getAdminClient, configureVapid, sendPushToUser } from '../_lib/push.mjs';
+import { expectedReleaseDate, hasOfficialPlaybackAvailability, titleName } from '../_lib/titleAvailability.mjs';
 
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 const TMDB_TIMEOUT_MS = 12000;
@@ -8,6 +9,7 @@ const CONTINUE_REMINDER_INTERVAL_DAYS = 7;
 const RECENT_RELEASE_DAYS = 7;
 const USER_BATCH_SIZE = 250;
 const USER_CONCURRENCY = 4;
+const REMINDER_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 
 function json(res, status, body) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -52,6 +54,148 @@ async function fetchTrackedDetails(path, id, apiKey) {
     }
     throw error;
   }
+}
+
+async function checkReminderAvailability(reminder, apiKey) {
+  if (!/^\d+$/.test(String(reminder.media_id))) {
+    throw new Error('Reminder has an invalid TMDb identifier.');
+  }
+  const path = reminder.media_type === 'tv' ? '/tv' : '/movie';
+  const details = await fetchTrackedDetails(path, reminder.media_id, apiKey);
+  if (!details) return null;
+  const providers = await fetchTMDB(
+    `${path}/${encodeURIComponent(reminder.media_id)}/watch/providers`,
+    apiKey,
+  );
+  return {
+    details,
+    title: titleName(details),
+    expectedReleaseDate: expectedReleaseDate(reminder.media_type, details),
+    available: hasOfficialPlaybackAvailability(providers),
+  };
+}
+
+async function fetchActiveTitleReminders(admin) {
+  const reminders = [];
+  for (let offset = 0; ; offset += USER_BATCH_SIZE) {
+    const { data, error } = await admin.from('title_reminders')
+      .select('user_id, media_id, media_type, title, snapshot, expected_release_date, last_checked_at')
+      .eq('status', 'active')
+      .order('created_at', { ascending: true })
+      .range(offset, offset + USER_BATCH_SIZE - 1);
+    if (error) throw error;
+    reminders.push(...(data || []));
+    if (!data || data.length < USER_BATCH_SIZE) break;
+  }
+  return reminders;
+}
+
+async function refreshReminderMetadata(admin, reminder, availability, checkedAt) {
+  const { media_type: mediaType, media_id: mediaId, user_id: userId } = reminder;
+  const dateField = mediaType === 'tv' ? 'first_air_date' : 'release_date';
+  const snapshot = {
+    ...(reminder.snapshot || {}),
+    id: availability.details.id,
+    media_type: mediaType,
+    [dateField]: availability.expectedReleaseDate,
+  };
+  if (availability.details.title) snapshot.title = availability.details.title;
+  if (availability.details.name) snapshot.name = availability.details.name;
+
+  const { error } = await admin.from('title_reminders')
+    .update({
+      title: availability.title,
+      snapshot,
+      expected_release_date: availability.expectedReleaseDate,
+      last_checked_at: checkedAt,
+      updated_at: checkedAt,
+    })
+    .eq('user_id', userId)
+    .eq('media_type', mediaType)
+    .eq('media_id', mediaId)
+    .eq('status', 'active');
+  if (error) throw error;
+}
+
+async function processTitleReminders(admin, settings, apiKey, reminders) {
+  const browserEnabledUsers = new Set(
+    settings.filter((entry) => entry.browser_enabled).map((entry) => entry.user_id),
+  );
+  const checksByTitle = new Map();
+  const stats = { checked: 0, completed: 0, inserted: 0, pushed: 0, pushFailures: 0, failures: 0 };
+
+  for (let offset = 0; offset < reminders.length; offset += USER_CONCURRENCY) {
+    const batch = reminders.slice(offset, offset + USER_CONCURRENCY);
+    await Promise.all(batch.map(async (reminder) => {
+      const lastCheckedAt = Date.parse(reminder.last_checked_at || '');
+      if (Number.isFinite(lastCheckedAt)
+        && Date.now() - lastCheckedAt < REMINDER_CHECK_INTERVAL_MS) return;
+
+      const key = `${reminder.media_type}:${reminder.media_id}`;
+      let availabilityRequest = checksByTitle.get(key);
+      if (!availabilityRequest) {
+        availabilityRequest = checkReminderAvailability(reminder, apiKey);
+        checksByTitle.set(key, availabilityRequest);
+      }
+
+      try {
+        const availability = await availabilityRequest;
+        const checkedAt = new Date().toISOString();
+        stats.checked++;
+        if (!availability) {
+          const { error } = await admin.from('title_reminders')
+            .update({ last_checked_at: checkedAt, updated_at: checkedAt })
+            .eq('user_id', reminder.user_id)
+            .eq('media_type', reminder.media_type)
+            .eq('media_id', reminder.media_id)
+            .eq('status', 'active');
+          if (error) throw error;
+          return;
+        }
+
+        if (!availability.available) {
+          await refreshReminderMetadata(admin, reminder, availability, checkedAt);
+          return;
+        }
+
+        await refreshReminderMetadata(admin, reminder, availability, checkedAt);
+        const { data: inserted, error } = await admin.rpc('complete_title_reminder', {
+          p_user_id: reminder.user_id,
+          p_media_type: reminder.media_type,
+          p_media_id: reminder.media_id,
+          p_title: availability.title,
+        });
+        if (error) throw error;
+        if (!inserted) return;
+        stats.completed++;
+        stats.inserted++;
+
+        if (browserEnabledUsers.has(reminder.user_id)) {
+          try {
+            const result = await sendPushToUser(admin, reminder.user_id, {
+              title: `${availability.title} is now available`,
+              body: `${availability.title} is now available to watch on FlixHub.`,
+              url: `/${reminder.media_type === 'tv' ? 'tv' : 'movie'}/${reminder.media_id}`,
+              tag: `title-available:${reminder.media_type}:${reminder.media_id}`,
+            });
+            stats.pushed += result.sent;
+            stats.pushFailures += result.failed;
+          } catch (error) {
+            stats.pushFailures++;
+            console.error(`[notifications cron] title-availability push failed for user ${reminder.user_id}`, error);
+          }
+        }
+      } catch (error) {
+        stats.failures++;
+        console.error(
+          `[notifications cron] availability check failed for ${reminder.media_type}:${reminder.media_id}`,
+          error,
+        );
+      }
+    }));
+  }
+
+  return stats;
 }
 
 function mediaType(entry) {
@@ -384,7 +528,16 @@ export default async function handler(req, res) {
     console.error('[notifications cron] could not load user settings', error);
     return json(res, 500, { error: 'Could not load notification preferences.' });
   }
-  if (!settings.length) return json(res, 200, { ok: true, users: 0, inserted: 0, pushed: 0 });
+  let reminders;
+  try {
+    reminders = await fetchActiveTitleReminders(admin);
+  } catch (error) {
+    console.error('[notifications cron] could not load title reminders', error);
+    return json(res, 500, { error: 'Could not load title reminders.' });
+  }
+  if (!settings.length && !reminders.length) {
+    return json(res, 200, { ok: true, users: 0, reminders: 0, inserted: 0, pushed: 0 });
+  }
 
   if (settings.some((entry) => entry.browser_enabled)) {
     try {
@@ -398,10 +551,10 @@ export default async function handler(req, res) {
   const apiKey = process.env.TMDB_API_KEY;
   let trending;
   let discoveryError;
-  if (!apiKey) {
+  if (settings.length && !apiKey) {
     discoveryError = 'TMDB_API_KEY is not configured on the server.';
     console.error(`[notifications cron] ${discoveryError}`);
-  } else {
+  } else if (settings.length) {
     try {
       trending = await fetchTMDB('/trending/all/day', apiKey);
     } catch (error) {
@@ -415,6 +568,25 @@ export default async function handler(req, res) {
   let pushFailures = 0;
   let candidateFailures = discoveryError ? 1 : 0;
   const expiresAt = new Date(Date.now() + NOTIFICATION_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
+  let reminderStats = { checked: 0, completed: 0, inserted: 0, pushed: 0, pushFailures: 0, failures: 0 };
+  if (reminders.length) {
+    if (!apiKey) {
+      reminderStats.failures++;
+      console.error('[notifications cron] TMDB_API_KEY is not configured; title reminders cannot be checked.');
+    } else {
+      try {
+        reminderStats = await processTitleReminders(admin, settings, apiKey, reminders);
+      } catch (error) {
+        reminderStats.failures++;
+        console.error('[notifications cron] title reminder processing failed', error);
+      }
+    }
+    totalInserted += reminderStats.inserted;
+    totalPushed += reminderStats.pushed;
+    pushFailures += reminderStats.pushFailures;
+    candidateFailures += reminderStats.failures;
+  }
 
   for (let offset = 0; offset < settings.length; offset += USER_CONCURRENCY) {
     const batch = settings.slice(offset, offset + USER_CONCURRENCY);
@@ -479,6 +651,8 @@ export default async function handler(req, res) {
   return json(res, candidateFailures ? 207 : 200, {
     ok: candidateFailures === 0,
     users: settings.length,
+    remindersChecked: reminderStats.checked,
+    remindersCompleted: reminderStats.completed,
     inserted: totalInserted,
     pushed: totalPushed,
     pushFailures,

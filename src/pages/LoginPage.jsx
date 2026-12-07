@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +9,12 @@ import { isSupabaseConfigured } from '../services/supabaseClient';
 export default function LoginPage() {
   const { user, configured } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = typeof location.state?.from === 'string'
+    && location.state.from.startsWith('/')
+    && !location.state.from.startsWith('//')
+    ? location.state.from
+    : '/';
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState(null); // { kind: 'ok'|'err'|'busy', text }
   const ready = configured && isSupabaseConfigured();
@@ -16,7 +22,7 @@ export default function LoginPage() {
   const google = async () => {
     setStatus({ kind: 'busy', text: 'Redirecting to Google…' });
     try {
-      await signInWithGoogle();
+      await signInWithGoogle(returnTo);
     } catch (err) {
       setStatus({ kind: 'err', text: err.message });
     }
@@ -27,7 +33,7 @@ export default function LoginPage() {
     if (!email.trim()) return;
     setStatus({ kind: 'busy', text: 'Sending sign-in link…' });
     try {
-      await signInWithEmail(email);
+      await signInWithEmail(email, returnTo);
       setStatus({ kind: 'ok', text: 'Check your inbox — tap the link to finish signing in.' });
     } catch (err) {
       setStatus({ kind: 'err', text: err.message });
@@ -42,7 +48,7 @@ export default function LoginPage() {
           <p className="text-xl font-bold text-white">You are signed in</p>
           <button
             type="button"
-            onClick={() => navigate('/')}
+            onClick={() => navigate(returnTo)}
             className="mt-6 rounded-md bg-brand px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-dark"
           >
             Back to browsing

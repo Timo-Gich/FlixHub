@@ -100,6 +100,80 @@ create index if not exists notifications_user_created_idx
 create index if not exists notifications_expires_at_idx
   on public.notifications (expires_at);
 
+-- A durable, cross-device reminder for a movie or TV title.
+create table if not exists public.title_reminders (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  media_id text not null,
+  media_type text not null check (media_type in ('movie', 'tv')),
+  title text not null,
+  snapshot jsonb not null default '{}'::jsonb,
+  expected_release_date date,
+  status text not null default 'active'
+    check (status in ('active', 'completed', 'cancelled')),
+  last_checked_at timestamptz,
+  completed_at timestamptz,
+  cancelled_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, media_type, media_id)
+);
+create index if not exists title_reminders_active_idx
+  on public.title_reminders (created_at)
+  where status = 'active';
+
+-- Atomically complete a reminder and create its deduplicated availability alert.
+create or replace function public.complete_title_reminder(
+  p_user_id uuid,
+  p_media_type text,
+  p_media_id text,
+  p_title text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  notification_inserted integer;
+  reminder_key text;
+  title_href text;
+begin
+  update public.title_reminders
+  set status = 'completed',
+      completed_at = now(),
+      last_checked_at = now(),
+      updated_at = now()
+  where user_id = p_user_id
+    and media_type = p_media_type
+    and media_id = p_media_id
+    and status = 'active';
+  if not found then
+    return false;
+  end if;
+
+  reminder_key := 'title-available:' || p_media_type || ':' || p_media_id;
+  title_href := '/' || case when p_media_type = 'tv' then 'tv/' else 'movie/' end || p_media_id;
+  insert into public.notifications (user_id, type, payload, dedupe_key, expires_at)
+  values (
+    p_user_id,
+    'title_available',
+    jsonb_build_object(
+      'title', p_title || ' is now available',
+      'body', p_title || ' is now available to watch on FlixHub.',
+      'href', title_href,
+      'tag', reminder_key
+    ),
+    reminder_key,
+    now() + interval '30 days'
+  )
+  on conflict (user_id, dedupe_key) do nothing;
+  get diagnostics notification_inserted = row_count;
+  return notification_inserted = 1;
+end;
+$$;
+revoke all on function public.complete_title_reminder(uuid, text, text, text) from public, anon, authenticated;
+grant execute on function public.complete_title_reminder(uuid, text, text, text) to service_role;
+
 -- Push endpoints are private credentials and are only readable by the push API
 -- using the server-side service role, never by another signed-in user.
 create table if not exists public.push_subscriptions (
@@ -147,6 +221,7 @@ alter table public.favorites_live enable row level security;
 alter table public.discover_daily_picks enable row level security;
 alter table public.notification_settings enable row level security;
 alter table public.notifications enable row level security;
+alter table public.title_reminders enable row level security;
 alter table public.push_subscriptions enable row level security;
 
 drop policy if exists "profiles self read" on public.profiles;
@@ -185,6 +260,10 @@ drop policy if exists "notifications owner" on public.notifications;
 create policy "notifications owner" on public.notifications
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+drop policy if exists "title reminders owner" on public.title_reminders;
+create policy "title reminders owner" on public.title_reminders
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
 drop policy if exists "push subscriptions owner" on public.push_subscriptions;
 create policy "push subscriptions owner" on public.push_subscriptions
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
@@ -206,6 +285,14 @@ begin
       and tablename = 'notifications'
   ) then
     alter publication supabase_realtime add table public.notifications;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'title_reminders'
+  ) then
+    alter publication supabase_realtime add table public.title_reminders;
   end if;
 end;
 $$;

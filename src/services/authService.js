@@ -22,22 +22,34 @@ export function isAuthError(error) {
     || error?.name === 'AuthSessionMissingError';
 }
 
-export async function signInWithGoogle() {
+function getAuthCallbackUrl(redirectTo = '/') {
+  const callback = new URL('/auth/callback', window.location.origin);
+  if (
+    typeof redirectTo === 'string'
+    && redirectTo.startsWith('/')
+    && !redirectTo.startsWith('//')
+  ) {
+    callback.searchParams.set('returnTo', redirectTo);
+  }
+  return callback.toString();
+}
+
+export async function signInWithGoogle(redirectTo) {
   const sb = getSupabase();
   if (!sb) throw new Error('Accounts are not configured yet.');
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: `${window.location.origin}/auth/callback` },
+    options: { redirectTo: getAuthCallbackUrl(redirectTo) },
   });
   if (error) throw error;
 }
 
-export async function signInWithEmail(email) {
+export async function signInWithEmail(email, redirectTo) {
   const sb = getSupabase();
   if (!sb) throw new Error('Accounts are not configured yet.');
   const { error } = await sb.auth.signInWithOtp({
     email: email.trim(),
-    options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+    options: { emailRedirectTo: getAuthCallbackUrl(redirectTo) },
   });
   if (error) throw error;
 }

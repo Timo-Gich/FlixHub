@@ -17,6 +17,7 @@ import {
   formatRating,
   formatYear,
   getTrailerKey,
+  isUnreleased,
 } from '../services/tmdbService';
 import { saveLastSeason, getLastSeason, getWatchedEpisodes } from '../services/seasonMem';
 
@@ -178,6 +179,22 @@ export default function TVDetailPage() {
   // sync with the episode list below it.
   const playSeason = selectedSeason ?? 1;
   const playHref = hasValidId ? `/watch/tv/${id}/${playSeason}/1` : null;
+  const comingSoon = isUnreleased(series?.first_air_date);
+  const reminder = hasValidId ? {
+    mediaType: 'tv',
+    mediaId: id,
+    canSet: comingSoon,
+    snapshot: {
+      id: series.id,
+      name: series.name,
+      media_type: 'tv',
+      poster_path: series.poster_path,
+      backdrop_path: series.backdrop_path,
+      first_air_date: series.first_air_date,
+      overview: series.overview,
+    },
+    releaseDate: series.first_air_date,
+  } : null;
 
   return (
     <div className="min-h-screen bg-ink text-foreground">
@@ -217,6 +234,8 @@ export default function TVDetailPage() {
               playHref={playHref}
               trailerKey={trailerKey}
               watchlistMovie={{ ...series, media_type: 'tv' }}
+              comingSoon={comingSoon}
+              reminder={reminder}
             />
           </>
         )}

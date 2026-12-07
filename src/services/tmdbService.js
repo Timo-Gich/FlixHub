@@ -472,6 +472,13 @@ export function formatYear(dateString) {
   return Number.isNaN(year) ? null : String(year);
 }
 
+/** True when an ISO date is in the future (used for unreleased-title badges). */
+export function isUnreleased(dateString) {
+  if (typeof dateString !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return false;
+  const timestamp = Date.parse(`${dateString}T00:00:00Z`);
+  return Number.isFinite(timestamp) && dateString >= new Date().toISOString().slice(0, 10);
+}
+
 /** Formats a runtime in minutes into "2h 12m" (or "45m"). */
 export function formatRuntime(totalMinutes) {
   const minutes = Number(totalMinutes);

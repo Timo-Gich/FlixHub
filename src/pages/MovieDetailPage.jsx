@@ -14,6 +14,7 @@ import {
   formatYear,
   formatRuntime,
   getTrailerKey,
+  isUnreleased,
 } from '../services/tmdbService';
 
 /**
@@ -43,6 +44,22 @@ export default function MovieDetailPage() {
   const trailerKey = getTrailerKey(movie?.videos?.results);
   const hasValidId = id !== undefined && !Number.isNaN(Number(id));
   const playHref = hasValidId ? `/watch/${id}` : null;
+  const comingSoon = isUnreleased(movie?.release_date);
+  const reminder = hasValidId ? {
+    mediaType: 'movie',
+    mediaId: id,
+    canSet: comingSoon,
+    snapshot: {
+      id: movie.id,
+      title: movie.title,
+      media_type: 'movie',
+      poster_path: movie.poster_path,
+      backdrop_path: movie.backdrop_path,
+      release_date: movie.release_date,
+      overview: movie.overview,
+    },
+    releaseDate: movie.release_date,
+  } : null;
 
   return (
     <div className="min-h-screen bg-ink text-foreground">
@@ -84,6 +101,8 @@ export default function MovieDetailPage() {
               playHref={playHref}
               trailerKey={trailerKey}
               watchlistMovie={movie}
+              comingSoon={comingSoon}
+              reminder={reminder}
             />
 
             <CastRow people={movie.credits?.cast} />

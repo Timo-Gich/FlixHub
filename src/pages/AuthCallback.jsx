@@ -1,19 +1,24 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 /** OAuth / magic-link landing: waits for the session, then heads home. */
 export default function AuthCallback() {
   const { user, loading, refresh } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const requestedReturnTo = new URLSearchParams(location.search).get('returnTo');
+  const returnTo = requestedReturnTo?.startsWith('/') && !requestedReturnTo.startsWith('//')
+    ? requestedReturnTo
+    : '/';
 
   useEffect(() => {
     refresh();
   }, [refresh]);
 
   useEffect(() => {
-    if (!loading && user) navigate('/', { replace: true });
-  }, [loading, user, navigate]);
+    if (!loading && user) navigate(returnTo, { replace: true });
+  }, [loading, user, navigate, returnTo]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-ink">

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import BookmarkButton from './BookmarkButton';
 import TrailerModal from './TrailerModal';
 import PosterImage from './PosterImage';
+import TitleReminderButton from './TitleReminderButton';
 
 /**
  * Shared VidBox-style hero header for movie and TV detail pages.
@@ -36,6 +37,8 @@ export default function DetailHero({
   playHref,
   trailerKey,
   watchlistMovie,
+  comingSoon = false,
+  reminder,
 }) {
   const [trailerOpen, setTrailerOpen] = useState(false);
 
@@ -74,6 +77,12 @@ export default function DetailHero({
           <h1 className="text-shadow-hero mt-2 text-4xl font-black leading-tight text-white sm:text-5xl">
             {title}
           </h1>
+          {comingSoon && (
+            <span className="mt-2 inline-flex rounded-full border border-white/15 bg-black/35 px-2.5 py-1
+                             text-[10px] font-bold uppercase tracking-wider text-white/75">
+              Coming soon
+            </span>
+          )}
 
           {tagline && <p className="mt-2 text-base italic text-foreground/80">{tagline}</p>}
 
@@ -107,7 +116,7 @@ export default function DetailHero({
             </p>
           )}
 
-          {(playHref || trailerKey || watchlistMovie) && (
+          {(playHref || trailerKey || watchlistMovie || reminder) && (
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3 md:justify-start">
               {playHref && (
                 <Link
@@ -135,6 +144,7 @@ export default function DetailHero({
                   Watch Trailer
                 </button>
               )}
+              {reminder && <TitleReminderButton {...reminder} title={title} />}
               {watchlistMovie && <BookmarkButton movie={watchlistMovie} variant="detail" />}
             </div>
           )}

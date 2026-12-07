@@ -1,4 +1,4 @@
-import { getPosterUrl, formatRating, formatYear } from '../services/tmdbService';
+import { getPosterUrl, formatRating, formatYear, isUnreleased } from '../services/tmdbService';
 import BookmarkButton from './BookmarkButton';
 import PosterImage from './PosterImage';
 
@@ -14,6 +14,7 @@ function ResultRow({ movie, onSelect }) {
     ? movie.year ? String(movie.year) : null
     : formatYear(movie.release_date ?? movie.first_air_date);
   const rating = imdb ? null : formatRating(movie.vote_average);
+  const comingSoon = !imdb && isUnreleased(movie.release_date ?? movie.first_air_date);
   const title = movie.title || movie.name || 'Untitled';
   const type = imdb
     ? movie.type === 'tv' ? 'TV Show' : 'Movie'
@@ -36,6 +37,12 @@ function ResultRow({ movie, onSelect }) {
         />
         <span className="flex min-w-0 flex-col justify-center pr-2">
           <span className="line-clamp-2 text-sm font-semibold text-foreground">{title}</span>
+          {comingSoon && (
+            <span className="mt-1 w-fit rounded-full border border-white/10 bg-white/5 px-1.5 py-0.5
+                             text-[9px] font-semibold uppercase tracking-wide text-white/70">
+              Coming soon
+            </span>
+          )}
           <span className="mt-1 text-xs text-muted">
             {type}
             {year && `${year}`}

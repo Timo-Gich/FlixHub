@@ -1,4 +1,4 @@
-import { getPosterUrl, formatYear } from '../services/tmdbService';
+import { getPosterUrl, formatYear, isUnreleased } from '../services/tmdbService';
 import BookmarkButton from './BookmarkButton';
 import PosterImage from './PosterImage';
 
@@ -54,6 +54,7 @@ export default function SearchSuggestions({ query, suggestions = [], loading, on
                 ? movie.year ? String(movie.year) : null
                 : formatYear(movie.release_date ?? movie.first_air_date);
               const title = movie.title || movie.name || 'Untitled';
+              const comingSoon = !imdb && isUnreleased(movie.release_date ?? movie.first_air_date);
               const type = imdb
                 ? movie.type === 'tv' ? 'TV Show' : 'Movie'
                 : movie.media_type === 'tv' ? 'TV Show' : 'Movie';
@@ -79,6 +80,7 @@ export default function SearchSuggestions({ query, suggestions = [], loading, on
                         {type}
                         {imdb && <span className="rounded bg-amber-300/80 px-1 text-[9px] font-black text-black">IMDb</span>}
                         {year && ` · ${year}`}
+                        {comingSoon && <span className="ml-1 rounded-full border border-white/10 px-1.5 py-0.5 text-[9px] text-white/70">Coming soon</span>}
                       </span>
                     </span>
                   </button>

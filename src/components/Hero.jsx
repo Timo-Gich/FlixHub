@@ -7,6 +7,7 @@ import {
   getLogoUrl,
   formatRating,
   formatYear,
+  isUnreleased,
 } from '../services/tmdbService';
 import { useMovieData } from '../hooks/useMovieData';
 import { gradients } from '../data/movies';
@@ -207,6 +208,7 @@ export default function Hero() {
             : null;
           const rating = formatRating(movie.vote_average);
           const year = formatYear(movie.release_date ?? movie.first_air_date);
+          const comingSoon = isUnreleased(movie.release_date ?? movie.first_air_date);
           const title = movie.title || movie.name || 'Untitled';
           const overview = movie.overview || '';
           const logoUrl = titleLogos[slideKey(movie)] || null;
@@ -314,9 +316,15 @@ export default function Hero() {
                       <span className="text-sm font-medium text-white/90">{year}</span>
                     </>
                   )}
+                  {comingSoon && (
+                    <span className="rounded-full border border-white/15 bg-black/35 px-2 py-0.5
+                                     text-[9px] font-bold tracking-wide text-white/75">
+                      Coming soon
+                    </span>
+                  )}
                   {movie.original_language && (
                     <>
-                      {(rating || year) && <span className="text-white/45" aria-hidden="true">·</span>}
+                      {(rating || year || comingSoon) && <span className="text-white/45" aria-hidden="true">·</span>}
                       <span className="text-xs font-medium text-white/65">{movie.original_language.toUpperCase()}</span>
                     </>
                   )}

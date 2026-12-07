@@ -8,6 +8,7 @@ import {
   fetchMediaImages,
   formatRating,
   formatYear,
+  isUnreleased,
 } from '../services/tmdbService';
 import { useLibrary } from '../hooks/useLibrary.jsx';
 import { gradients } from '../data/movies';
@@ -94,6 +95,7 @@ export default function MovieCard({
       ? String(movie.year)
       : null
     : formatYear(movie.release_date ?? movie.first_air_date);
+  const comingSoon = !isImdb && isUnreleased(movie.release_date ?? movie.first_air_date);
   const overview = movie.overview;
   const gradient = gradients[(index ?? 0) % gradients.length];
   const savedState = controlled ? saved : selfSaved;
@@ -320,6 +322,13 @@ export default function MovieCard({
               <path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.8 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z" />
             </svg>
             {rating}
+          </span>
+        )}
+
+        {comingSoon && (
+          <span className="mb-1 inline-flex w-fit rounded-full border border-white/15 bg-black/45 px-1.5 py-0.5
+                           text-[9px] font-bold uppercase tracking-wide text-white/80">
+            Coming soon
           </span>
         )}
 

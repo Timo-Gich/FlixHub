@@ -8,8 +8,9 @@ dropdown and, when supported, on subscribed devices.
 ## Supabase
 
 Run the current `supabase/schema.sql` in the Supabase SQL Editor. It creates
-notification preferences, notification history, and per-user push subscriptions,
-enables row-level security, and adds the notifications table to Realtime.
+notification preferences, notification history, per-user push subscriptions,
+and title reminders; enables row-level security; and adds notifications and
+reminders to Realtime.
 
 ## Server configuration
 
@@ -84,6 +85,31 @@ remain as dedupe records so an app refresh cannot recreate them; the job works
 through different unfinished titles instead of repeatedly selecting only the
 most recently watched one.
 
-Run the current `supabase/schema.sql` migration after deploying this change. It
-adds the notification expiry field/index to existing installations and keeps
-future notification history bounded.
+Run the current `supabase/schema.sql` after deploying this change. It adds the
+notification expiry field/index to existing installations, the `title_reminders`
+table, and the service-role-only `complete_title_reminder` function.
+
+## Upcoming-title reminders
+
+On a movie or TV detail page with a future TMDb release date, signed-in users
+can save or cancel a **Notify Me** reminder. Reminders live in Supabase, are
+unique per user/title, and sync across the user's devices. Guests are prompted
+to sign in, then returned to the title page.
+
+The existing five-minute QStash job checks active reminders against TMDb's
+official Watch Providers data, independently of the expected release date or
+Upcoming/category listings. A listing in a provider's streaming, free, ad-
+supported, rent, or buy offer is treated as official digital availability in
+any region TMDb reports. This is the configured availability signal; FlixHub
+does not currently have a catalog API that can verify whether an individual
+third-party embed server can play that title. The job refreshes the expected
+release date from the title details on each successful check, so date changes
+do not trigger a notification or cancel a reminder.
+
+The job checks a given reminder no more often than every ten minutes. When a
+provider listing appears, it atomically marks the reminder completed and
+creates one `title_available` notification; repeated or overlapping job runs
+cannot send it again. The notification appears in the existing bell/in-app
+system. Web Push is sent to registered devices only when the user's existing
+background-notification preference is enabled. Cancelling updates the durable
+reminder state and stops further checks.

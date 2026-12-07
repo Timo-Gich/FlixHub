@@ -129,7 +129,7 @@ export default function TitleReminderButton({
       <ConfirmDialog
         open={signInPrompt && !user}
         title="Sign in to set reminders"
-        message="Sign in to save this reminder across devices."
+        message="Sign in to access this feature."
         confirmLabel="Sign in"
         cancelLabel="Not now"
         danger={false}

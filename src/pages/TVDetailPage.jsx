@@ -180,7 +180,7 @@ export default function TVDetailPage() {
   const playSeason = selectedSeason ?? 1;
   const playHref = hasValidId ? `/watch/tv/${id}/${playSeason}/1` : null;
   const comingSoon = isUnreleased(series?.first_air_date);
-  const reminder = hasValidId ? {
+  const reminder = series && hasValidId ? {
     mediaType: 'tv',
     mediaId: id,
     canSet: comingSoon,

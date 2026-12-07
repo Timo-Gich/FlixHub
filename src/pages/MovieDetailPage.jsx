@@ -45,7 +45,7 @@ export default function MovieDetailPage() {
   const hasValidId = id !== undefined && !Number.isNaN(Number(id));
   const playHref = hasValidId ? `/watch/${id}` : null;
   const comingSoon = isUnreleased(movie?.release_date);
-  const reminder = hasValidId ? {
+  const reminder = movie && hasValidId ? {
     mediaType: 'movie',
     mediaId: id,
     canSet: comingSoon,

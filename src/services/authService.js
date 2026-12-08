@@ -23,12 +23,12 @@ export function isAuthError(error) {
 }
 
 function getAuthCallbackUrl(redirectTo = '/') {
-  const siteUrl = import.meta.env.VITE_SITE_URL || window.location.origin;
-  const callback = new URL('/auth/callback', siteUrl);
+  const callback = new URL('/auth/callback', window.location.origin);
   if (
     typeof redirectTo === 'string'
     && redirectTo.startsWith('/')
     && !redirectTo.startsWith('//')
+    && redirectTo !== '/'
   ) {
     callback.searchParams.set('returnTo', redirectTo);
   }

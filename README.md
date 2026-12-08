@@ -206,11 +206,10 @@ All variables are defined in `.env` (copy from `.env.example`).
 |----------|-------------|
 | `VITE_SUPABASE_URL` | Your Supabase project URL. |
 | `VITE_SUPABASE_ANON_KEY` | Your Supabase anon (public) key. |
-| `VITE_SITE_URL` | Optional canonical site origin for auth callbacks. Set this to your production URL in Vercel to ensure Google sign-in and email links return to the live site. Defaults to the current browser origin. |
 
 When both are set, the app switches from guest mode to signed-in mode. When either is missing, the app runs in guest-only mode using localStorage.
 
-For production auth, set the Supabase **Site URL** to your live site origin and add `https://<your-live-domain>/auth/callback` to **Authentication → URL Configuration → Redirect URLs**. Add the local callback (`http://localhost:5173/auth/callback`) separately for development. The Google OAuth provider’s authorized redirect URI should remain the Supabase callback URL shown in Supabase’s Google provider settings.
+For production auth, add `https://<your-live-domain>/auth/callback` to **Authentication → URL Configuration → Redirect URLs**. Add the local callback (`http://localhost:5173/auth/callback`) separately for development. The Google OAuth provider’s authorized redirect URI should remain the Supabase callback URL shown in Supabase’s Google provider settings.
 
 For a new Supabase project, run [`supabase/schema.sql`](./supabase/schema.sql) in the SQL Editor. On an existing project, run [`supabase/discover-daily-picks-migration.sql`](./supabase/discover-daily-picks-migration.sql) to enable cross-device daily Discover picks. To add Collections to an existing project, run [`supabase/collections-migration.sql`](./supabase/collections-migration.sql) first; it adds owner-only RLS and enables collection realtime events.
 

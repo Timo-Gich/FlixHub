@@ -129,12 +129,15 @@ export async function markNotificationRead(userId, notificationId) {
     return;
   }
   const sb = requireSupabase();
-  const { error } = await sb
+  const { data, error } = await sb
     .from('notifications')
     .update({ read_at: new Date().toISOString() })
     .eq('user_id', userId)
-    .eq('id', notificationId);
+    .eq('id', notificationId)
+    .select('id')
+    .maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error('Notification was not updated. It may have already been removed.');
 }
 
 export async function markAllNotificationsRead(userId) {

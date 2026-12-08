@@ -21,15 +21,23 @@ export function NotificationsProvider({ children }) {
   const { user, session, invalidateSession } = useAuth();
   const userId = user?.id ?? null;
   const [notifications, setNotifications] = useState([]);
+  const notificationsRef = useRef(notifications);
   const [settings, setSettings] = useState(DEFAULT_NOTIFICATION_SETTINGS);
   const [toast, setToast] = useState(null);
   const [error, setError] = useState('');
+  const [notificationActionError, setNotificationActionError] = useState('');
   const [ready, setReady] = useState(false);
   const toastTimer = useRef(null);
   const settingsRef = useRef(settings);
   const seenNotificationIds = useRef(new Set());
   const recentToastTags = useRef(new Set());
   settingsRef.current = settings;
+
+  const updateNotifications = useCallback((update) => {
+    const next = typeof update === 'function' ? update(notificationsRef.current) : update;
+    notificationsRef.current = next;
+    setNotifications(next);
+  }, []);
 
   const showToast = useCallback((notification) => {
     if (!userId) return;
@@ -49,10 +57,11 @@ export function NotificationsProvider({ children }) {
   useEffect(() => {
     let cancelled = false;
     seenNotificationIds.current.clear();
-    setNotifications([]);
+    updateNotifications([]);
     setSettings(DEFAULT_NOTIFICATION_SETTINGS);
     setReady(false);
     setError('');
+    setNotificationActionError('');
     (async () => {
       try {
         const [items, preferences] = await Promise.all([
@@ -60,7 +69,7 @@ export function NotificationsProvider({ children }) {
           fetchNotificationSettings(userId),
         ]);
         if (cancelled) return;
-        setNotifications(items);
+        updateNotifications(items);
         setSettings(preferences);
         items.forEach((item) => seenNotificationIds.current.add(item.id));
       } catch (loadError) {
@@ -76,26 +85,26 @@ export function NotificationsProvider({ children }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [userId, invalidateSession]);
+  }, [userId, invalidateSession, updateNotifications]);
 
   const receiveNotification = useCallback((notification, show = true) => {
     if (seenNotificationIds.current.has(notification.id)) return;
     seenNotificationIds.current.add(notification.id);
-    setNotifications((current) => [notification, ...current].slice(0, 50));
+    updateNotifications((current) => [notification, ...current].slice(0, 50));
     if (show) showToast(notification);
-  }, [showToast]);
+  }, [showToast, updateNotifications]);
 
   useEffect(() => {
     if (!userId || !ready) return undefined;
     return subscribeToNotifications(userId, (event) => {
       const notification = event.new;
       if (event.eventType === 'UPDATE') {
-        setNotifications((current) => current.map((item) => item.id === notification.id ? notification : item));
+        updateNotifications((current) => current.map((item) => item.id === notification.id ? notification : item));
         return;
       }
       receiveNotification(notification);
     });
-  }, [userId, ready, receiveNotification]);
+  }, [userId, ready, receiveNotification, updateNotifications]);
 
   useEffect(() => {
     const onMessage = (event) => {
@@ -190,34 +199,54 @@ export function NotificationsProvider({ children }) {
   }, [session?.access_token]);
 
   const markRead = useCallback(async (notificationId) => {
-    const previous = notifications;
+    const previous = notificationsRef.current.find((item) => item.id === notificationId);
+    if (!previous || previous.read_at) return true;
     const readAt = new Date().toISOString();
-    setNotifications((current) => current.map((item) => (
+    setNotificationActionError('');
+    updateNotifications((current) => current.map((item) => (
       item.id === notificationId ? { ...item, read_at: readAt } : item
     )));
     try {
       await markNotificationRead(userId, notificationId);
+      return true;
     } catch (markError) {
-      setNotifications(previous);
       console.error('[notifications] failed to mark notification as read', markError);
-      setError('Could not update notification read status.');
+      updateNotifications((current) => current.map((item) => (
+        item.id === notificationId && item.read_at === readAt
+          ? { ...item, read_at: previous.read_at }
+          : item
+      )));
+      setNotificationActionError('Could not update notification read status. Please try again.');
+      return false;
     }
-  }, [notifications, userId]);
+  }, [userId, updateNotifications]);
 
   const markAllRead = useCallback(async () => {
-    const previous = notifications;
+    const previousReadAt = new Map(
+      notificationsRef.current
+        .filter((item) => !item.read_at)
+        .map((item) => [item.id, item.read_at]),
+    );
+    if (!previousReadAt.size) return true;
     const readAt = new Date().toISOString();
-    setNotifications((current) => current.map((item) => (
+    setNotificationActionError('');
+    updateNotifications((current) => current.map((item) => (
       item.read_at ? item : { ...item, read_at: readAt }
     )));
     try {
       await markAllNotificationsRead(userId);
+      return true;
     } catch (markError) {
-      setNotifications(previous);
       console.error('[notifications] failed to mark notifications as read', markError);
-      setError('Could not update notification read status.');
+      updateNotifications((current) => current.map((item) => (
+        previousReadAt.has(item.id) && item.read_at === readAt
+          ? { ...item, read_at: previousReadAt.get(item.id) }
+          : item
+      )));
+      setNotificationActionError('Could not update notification read status. Please try again.');
+      return false;
     }
-  }, [notifications, userId]);
+  }, [userId, updateNotifications]);
 
   const value = useMemo(() => ({
     notifications,
@@ -225,6 +254,7 @@ export function NotificationsProvider({ children }) {
     settings,
     ready,
     error,
+    notificationActionError,
     updateSettings,
     enableBrowserNotifications,
     disableBrowserNotifications,
@@ -233,7 +263,7 @@ export function NotificationsProvider({ children }) {
     markAllRead,
     dismissToast: () => setToast(null),
   }), [
-    notifications, settings, ready, error, updateSettings, enableBrowserNotifications,
+    notifications, settings, ready, error, notificationActionError, updateSettings, enableBrowserNotifications,
     disableBrowserNotifications, sendTestNotification, markRead, markAllRead,
   ]);
 

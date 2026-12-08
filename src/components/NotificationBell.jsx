@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationsContext';
 
@@ -12,8 +12,16 @@ function formatDate(value) {
 
 export default function NotificationBell() {
   const { user } = useAuth();
-  const { notifications, unreadCount, markRead, markAllRead, ready } = useNotifications();
+  const {
+    notifications,
+    unreadCount,
+    markRead,
+    markAllRead,
+    notificationActionError,
+    ready,
+  } = useNotifications();
   const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
   if (!user) return null;
 
   const unread = notifications.filter((notification) => !notification.read_at);
@@ -53,13 +61,18 @@ export default function NotificationBell() {
             {unreadCount > 0 && (
               <button
                 type="button"
-                onClick={markAllRead}
+                onClick={() => { void markAllRead(); }}
                 className="text-xs font-semibold text-brand-light transition hover:text-white"
               >
                 Mark all read
               </button>
             )}
           </header>
+          {notificationActionError && (
+            <p role="alert" className="border-b border-ink-border px-4 py-2 text-xs text-brand-light">
+              {notificationActionError}
+            </p>
+          )}
           <div className="max-h-72 overflow-y-auto">
             {!ready ? (
               <p className="px-4 py-6 text-center text-sm text-muted">Loading notifications…</p>
@@ -85,7 +98,12 @@ export default function NotificationBell() {
                       {notification.payload?.href ? (
                         <Link
                           to={notification.payload.href}
-                          onClick={() => { markRead(notification.id); setOpen(false); }}
+                          onClick={async (event) => {
+                            event.preventDefault();
+                            if (!await markRead(notification.id)) return;
+                            setOpen(false);
+                            navigate(notification.payload.href);
+                          }}
                           className="flex gap-3 px-4 py-3 transition hover:bg-white/5"
                         >
                           {content}
@@ -93,7 +111,7 @@ export default function NotificationBell() {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => markRead(notification.id)}
+                          onClick={() => { void markRead(notification.id); }}
                           className="flex w-full gap-3 px-4 py-3 text-left transition hover:bg-white/5"
                         >
                           {content}

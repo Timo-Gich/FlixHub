@@ -33,6 +33,7 @@ export default function ImdbWatchPage() {
   const hasValidId = imdbId !== undefined && imdbId !== null && imdbId !== '';
 
   const nowLabel = hasValidId ? `Now playing - ${title}` : 'Player';
+  const backHref = hasValidId ? `/imdb/${imdbId}` : '/';
   const iframeTitle = hasValidId ? `${title} player` : 'Player';
   const notice = (
     <p>
@@ -71,6 +72,7 @@ export default function ImdbWatchPage() {
       servers={IMDB_VIDSRC}
       rawId
       nowLabel={nowLabel}
+      backHref={backHref}
       iframeTitle={iframeTitle}
       notice={notice}
     />

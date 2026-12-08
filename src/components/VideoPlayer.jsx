@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import useEmbedServer from '../hooks/useEmbedServer';
-import useAppBack from '../hooks/useAppBack';
 import useDelayedLoadingMessage, { SLOW_LOADING_MESSAGE } from '../hooks/useDelayedLoadingMessage';
 import ServerDropdown from './ServerDropdown';
 
@@ -25,6 +24,7 @@ const NOTE_FADE_MS = 1000; // Fade-out duration (matches the CSS transition).
  *   - servers     : optional server list override (e.g. IMDb-only VidSrc)
  *   - rawId       : true → treat id as a raw (non-numeric) id like "tt…"
  *   - nowLabel    : text for the top bar ("Now playing · …")
+ *   - backHref    : route the Back button links to
  *   - prevHref    : (TV) link for the Previous-episode button, or null
  *   - nextHref    : (TV) link for the Next-episode button, or null
  *   - iframeTitle : accessibility title for the iframe
@@ -38,12 +38,12 @@ export default function VideoPlayer({
   servers,
   rawId,
   nowLabel,
+  backHref,
   prevHref,
   nextHref,
   iframeTitle,
   notice,
 }) {
-  const goBack = useAppBack();
   const {
     servers: activeServers,
     activeServerId,
@@ -86,9 +86,8 @@ export default function VideoPlayer({
     <div className="relative flex min-h-screen flex-col bg-ink text-foreground">
       {/* Always-visible top bar */}
       <div className="flex items-center gap-3 border-b border-ink-border bg-ink-raised px-3 py-2.5 text-sm shadow-md">
-        <button
-          type="button"
-          onClick={goBack}
+        <Link
+          to={backHref}
           className="inline-flex w-fit shrink-0 items-center gap-2 rounded-md bg-ink-raised px-3 py-1.5
                      font-semibold text-white ring-1 ring-ink-border transition
                      hover:bg-brand hover:text-white"
@@ -106,7 +105,7 @@ export default function VideoPlayer({
             <path d="M19 12H5M12 19l-7-7 7-7" />
           </svg>
           Back
-        </button>
+        </Link>
         {(prevHref || nextHref) && (
           <span
             role="group"

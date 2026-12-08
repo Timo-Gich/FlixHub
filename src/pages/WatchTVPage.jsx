@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import VideoPlayer from '../components/VideoPlayer';
 import { fetchTVDetails } from '../services/tmdbService';
 import { useMovieData } from '../hooks/useMovieData';
+import { FINISH_THRESHOLD } from '../services/libraryService';
 import { useLibrary } from '../hooks/useLibrary.jsx';
 import { saveLastSeason, markEpisodeWatched } from '../services/seasonMem';
 
@@ -46,7 +47,7 @@ export default function WatchTVPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [details?.id, hasValidId, seasonNumber]);
 
-  // Approx. episode length (seconds), used for progress tracking.
+  // Approx. episode length (seconds) — used for progress and completion.
   const durationSeconds = Math.round((details?.episode_run_time?.[0] || 30) * 60);
 
   // Track approx. watch progress (time spent) for Continue Watching. The first
@@ -55,12 +56,15 @@ export default function WatchTVPage() {
   // an episode or tapping the Next button doesn't move the resume point.
   const progressRef = useRef(0);
   const loggedRef = useRef(false);
+  const [watchedSeconds, setWatchedSeconds] = useState(0);
   useEffect(() => {
     if (!details?.id || !hasValidId) return;
     progressRef.current = 0;
     loggedRef.current = false;
+    setWatchedSeconds(0);
     const write = () => {
       progressRef.current += 5;
+      setWatchedSeconds(progressRef.current);
       if (progressRef.current >= LOG_BEFORE_LOG && !loggedRef.current) {
         loggedRef.current = true;
         logPlayed(details, { type: 'tv', season: seasonNumber, episode: episodeNumber });
@@ -84,6 +88,9 @@ export default function WatchTVPage() {
     return cleanup;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [details?.id, hasValidId, seasonNumber, episodeNumber]);
+
+  const finished =
+    durationSeconds > 0 && watchedSeconds / durationSeconds >= FINISH_THRESHOLD;
 
   const title = details?.name || 'Series';
   // Auto-advance to the *next* episode so the Back button opens the right season
@@ -153,6 +160,11 @@ export default function WatchTVPage() {
       ? `/watch/tv/${id}/${nextTarget.season}/${nextTarget.episode}`
       : null;
 
+  const backHref = hasValidId
+    ? finished
+      ? `/tv/${id}?season=${nextTarget?.season ?? seasonNumber}&episode=${nextTarget?.episode ?? episodeNumber}&n=1`
+      : `/tv/${id}?season=${seasonNumber}&episode=${episodeNumber}`
+    : '/series';
   const nowLabel = hasValidId
     ? detailsLoading
       ? `Now playing - S${season} E${episode} ...`
@@ -173,6 +185,7 @@ export default function WatchTVPage() {
       season={season}
       episode={episode}
       nowLabel={nowLabel}
+      backHref={backHref}
       prevHref={prevHref}
       nextHref={nextHref}
       iframeTitle={iframeTitle}

@@ -54,6 +54,7 @@ export default function WatchPage() {
         ? `Now playing - ${details.title}`
         : `Now playing - TMDb #${id}`
     : 'Movie player';
+  const backHref = hasValidId ? `/movie/${id}` : '/';
   const iframeTitle = hasValidId ? `Movie ${id} player` : 'Movie player';
   const notice = (
     <p>
@@ -68,6 +69,7 @@ export default function WatchPage() {
       type="movie"
       id={id}
       nowLabel={nowLabel}
+      backHref={backHref}
       iframeTitle={iframeTitle}
       notice={notice}
     />

@@ -64,12 +64,19 @@ function VercelAnalytics() {
  * Full-screen players are excluded — they ignore scroll restoration.
  */
 function ScrollMem() {
-  const { pathname, key } = useLocation();
+  const location = useLocation();
+  const { pathname, key, state } = location;
 
   // On arrival, restore this page's saved offset (0 for players / first visit).
   useEffect(() => {
-    window.scrollTo(0, isPlayerPath(pathname) ? 0 : readScroll(key));
-  }, [key, pathname]);
+    const restoreRouteScroll = state?.restoreRouteScroll === true;
+    window.scrollTo(
+      0,
+      isPlayerPath(pathname)
+        ? 0
+        : readScroll(key, restoreRouteScroll ? pathname : undefined),
+    );
+  }, [key, pathname, state]);
 
   // While on a page, follow its scrolling; persist the final offset on leave.
   useEffect(() => {
@@ -78,7 +85,7 @@ function ScrollMem() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
-      saveScroll(key);
+      saveScroll(key, pathname);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, pathname]);

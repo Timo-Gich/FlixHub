@@ -1,3 +1,5 @@
+import { isPlayerPath } from './scrollMem';
+
 const STORAGE_KEY = 'flixhub.navigation.entries';
 const MAX_ENTRIES = 60;
 
@@ -67,6 +69,21 @@ export function trackAppLocation(location, navigationType) {
   persistEntries();
 }
 
-export function hasPreviousAppEntry(locationKey) {
-  return currentIndex > 0 && entries[currentIndex]?.key === locationKey;
+export function getAppBackDelta(location) {
+  if (currentIndex <= 0 || entries[currentIndex]?.key !== location.key) return null;
+
+  for (let index = currentIndex - 1; index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (isPlayerPath(entry.pathname) || entry.pathname === location.pathname) continue;
+    return index - currentIndex;
+  }
+
+  return null;
+}
+
+export function hasPriorAppPath(locationKey, pathname) {
+  if (currentIndex < 0 || entries[currentIndex]?.key !== locationKey) return false;
+  return entries
+    .slice(0, currentIndex)
+    .some((entry) => entry.pathname === pathname);
 }

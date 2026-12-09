@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import useEmbedServer from '../hooks/useEmbedServer';
 import useDelayedLoadingMessage, { SLOW_LOADING_MESSAGE } from '../hooks/useDelayedLoadingMessage';
+import { hasPriorAppPath } from '../services/appNavigation';
 import ServerDropdown from './ServerDropdown';
 
 // Third-party player notice visibility timing.
@@ -44,6 +45,7 @@ export default function VideoPlayer({
   iframeTitle,
   notice,
 }) {
+  const location = useLocation();
   const {
     servers: activeServers,
     activeServerId,
@@ -81,6 +83,10 @@ export default function VideoPlayer({
     showSpinner,
     `${activeServerId}:${source ?? ''}`,
   );
+  const backPathname = backHref?.split('?')[0];
+  const restoreRouteScroll = backPathname
+    ? hasPriorAppPath(location.key, backPathname)
+    : false;
 
   return (
     <div className="relative flex min-h-screen flex-col bg-ink text-foreground">
@@ -89,6 +95,7 @@ export default function VideoPlayer({
         <Link
           to={backHref}
           replace
+          state={{ restoreRouteScroll }}
           className="inline-flex w-fit shrink-0 items-center gap-2 rounded-md bg-ink-raised px-3 py-1.5
                      font-semibold text-white ring-1 ring-ink-border transition
                      hover:bg-brand hover:text-white"
@@ -116,6 +123,7 @@ export default function VideoPlayer({
             {prevHref && (
               <Link
                 to={prevHref}
+                replace
                 aria-label="Previous episode"
                 title="Previous episode"
                 className="inline-flex w-fit items-center justify-center rounded-md bg-ink-raised px-2 py-1.5
@@ -138,6 +146,7 @@ export default function VideoPlayer({
             {nextHref && (
               <Link
                 to={nextHref}
+                replace
                 aria-label="Next episode"
                 title="Next episode"
                 className="inline-flex w-fit items-center justify-center rounded-md bg-ink-raised px-2 py-1.5

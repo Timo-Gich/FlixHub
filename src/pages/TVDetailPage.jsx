@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import DetailHero from '../components/DetailHero';
@@ -72,6 +72,7 @@ function EpisodeThumb({ stillPath, episodeNumber, highlighted }) {
  */
 export default function TVDetailPage() {
   const { id } = useParams();
+  const location = useLocation();
 
   const { data: series, loading, error, reload } = useMovieData(
     () => fetchTVDetails(id),
@@ -151,13 +152,17 @@ export default function TVDetailPage() {
   // (the restored scroll position can otherwise leave it off-screen).
   const highlightRef = useRef(null);
   useEffect(() => {
-    if (!showEpisodeHighlight || !highlightRef.current) return;
+    if (
+      !showEpisodeHighlight
+      || location.state?.restoreRouteScroll
+      || !highlightRef.current
+    ) return;
     const raf = requestAnimationFrame(() => {
       highlightRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [episodes, showEpisodeHighlight, linkEpisodeNum, selectedSeason]);
+  }, [episodes, showEpisodeHighlight, linkEpisodeNum, selectedSeason, location.state]);
 
   const title = series?.name || 'Series';
   const rating = formatRating(series?.vote_average);

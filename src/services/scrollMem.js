@@ -8,6 +8,7 @@
 // ----------------------------------------------------------------------------
 
 const PREFIX = 'flixhub.scroll.';
+const ROUTE_PREFIX = 'flixhub.scroll.route.';
 
 const PLAYER_PREFIXES = ['/watch', '/live/'];
 
@@ -21,19 +22,26 @@ export function isPlayerPath(pathname) {
 }
 
 /** Persist the current history entry's vertical scroll offset. */
-export function saveScroll(entryKey) {
+export function saveScroll(entryKey, pathname) {
   try {
-    sessionStorage.setItem(PREFIX + entryKey, String(window.scrollY));
+    const scrollY = String(window.scrollY);
+    sessionStorage.setItem(PREFIX + entryKey, scrollY);
+    if (pathname) sessionStorage.setItem(ROUTE_PREFIX + pathname, scrollY);
   } catch {
     /* storage unavailable — ignore */
   }
 }
 
 /** Read the saved history-entry scroll offset (0 when none / unavailable). */
-export function readScroll(entryKey) {
+export function readScroll(entryKey, fallbackPathname) {
   try {
     const raw = sessionStorage.getItem(PREFIX + entryKey);
-    return raw == null ? 0 : Number(raw);
+    if (raw != null) return Number(raw);
+    if (fallbackPathname) {
+      const routeRaw = sessionStorage.getItem(ROUTE_PREFIX + fallbackPathname);
+      if (routeRaw != null) return Number(routeRaw);
+    }
+    return 0;
   } catch {
     return 0;
   }

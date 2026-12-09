@@ -23,12 +23,13 @@ export function configureVapid() {
   return true;
 }
 
-export async function sendPushToUser(admin, userId, payload) {
+export async function sendPushToUser(admin, userId, payload, onDataFetched) {
   const { data: subs, error } = await admin
     .from('push_subscriptions')
     .select('id, endpoint, p256dh, auth')
     .eq('user_id', userId);
   if (error) throw error;
+  onDataFetched?.(subs);
   if (!subs?.length) return { sent: 0, failed: 0 };
   const message = JSON.stringify(payload);
   const outcomes = await Promise.allSettled(subs.map(async (row) => {

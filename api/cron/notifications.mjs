@@ -75,15 +75,16 @@ async function checkReminderAvailability(reminder, apiKey) {
   };
 }
 
-async function fetchActiveTitleReminders(admin) {
+async function fetchActiveTitleReminders(admin, payloadMetrics) {
   const reminders = [];
   for (let offset = 0; ; offset += USER_BATCH_SIZE) {
     const { data, error } = await admin.from('title_reminders')
-      .select('user_id, media_id, media_type, title, snapshot, expected_release_date, last_checked_at')
+      .select('user_id, media_id, media_type, title, expected_release_date, last_checked_at')
       .eq('status', 'active')
       .order('created_at', { ascending: true })
       .range(offset, offset + USER_BATCH_SIZE - 1);
     if (error) throw error;
+    recordFetchedPayload(payloadMetrics, data);
     reminders.push(...(data || []));
     if (!data || data.length < USER_BATCH_SIZE) break;
   }
@@ -92,20 +93,9 @@ async function fetchActiveTitleReminders(admin) {
 
 async function refreshReminderMetadata(admin, reminder, availability, checkedAt) {
   const { media_type: mediaType, media_id: mediaId, user_id: userId } = reminder;
-  const dateField = mediaType === 'tv' ? 'first_air_date' : 'release_date';
-  const snapshot = {
-    ...(reminder.snapshot || {}),
-    id: availability.details.id,
-    media_type: mediaType,
-    [dateField]: availability.expectedReleaseDate,
-  };
-  if (availability.details.title) snapshot.title = availability.details.title;
-  if (availability.details.name) snapshot.name = availability.details.name;
-
   const { error } = await admin.from('title_reminders')
     .update({
       title: availability.title,
-      snapshot,
       expected_release_date: availability.expectedReleaseDate,
       last_checked_at: checkedAt,
       updated_at: checkedAt,
@@ -117,7 +107,7 @@ async function refreshReminderMetadata(admin, reminder, availability, checkedAt)
   if (error) throw error;
 }
 
-async function processTitleReminders(admin, settings, apiKey, reminders) {
+async function processTitleReminders(admin, settings, apiKey, reminders, payloadMetrics) {
   const browserEnabledUsers = new Set(
     settings.filter((entry) => entry.browser_enabled).map((entry) => entry.user_id),
   );
@@ -166,6 +156,7 @@ async function processTitleReminders(admin, settings, apiKey, reminders) {
           p_title: availability.title,
         });
         if (error) throw error;
+        recordFetchedPayload(payloadMetrics, inserted);
         if (!inserted) return;
         stats.completed++;
         stats.inserted++;
@@ -177,7 +168,7 @@ async function processTitleReminders(admin, settings, apiKey, reminders) {
               body: `${availability.title} is now available to watch on FlixHub.`,
               url: `/${reminder.media_type === 'tv' ? 'tv' : 'movie'}/${reminder.media_id}`,
               tag: `title-available:${reminder.media_type}:${reminder.media_id}`,
-            });
+            }, (data) => recordFetchedPayload(payloadMetrics, data));
             stats.pushed += result.sent;
             stats.pushFailures += result.failed;
           } catch (error) {
@@ -199,7 +190,7 @@ async function processTitleReminders(admin, settings, apiKey, reminders) {
 }
 
 function mediaType(entry) {
-  return entry.type === 'tv' || entry.media_type === 'tv' || entry.snapshot?.media_type === 'tv' ? 'tv' : 'movie';
+  return entry.type === 'tv' || entry.media_type === 'tv' ? 'tv' : 'movie';
 }
 
 function titleOf(media) {
@@ -208,10 +199,6 @@ function titleOf(media) {
 
 function mediaHref(media) {
   return media.media_type === 'tv' ? `/tv/${media.id}` : `/movie/${media.id}`;
-}
-
-function overlaps(left, right) {
-  return (left || []).some((id) => (right || []).includes(id));
 }
 
 function dateWithinDays(value, days, now) {
@@ -230,21 +217,28 @@ function makeCandidate(type, dedupeKey, title, body, href, tag = dedupeKey) {
   };
 }
 
-async function buildUserCandidates(admin, userId, trending, apiKey, now) {
+function recordFetchedPayload(metrics, data) {
+  if (data == null) return;
+  metrics.supabasePayloadBytes += Buffer.byteLength(JSON.stringify(data), 'utf8');
+}
+
+async function buildUserCandidates(admin, userId, trending, apiKey, now, payloadMetrics) {
   const [watchlistResult, historyResult] = await Promise.all([
     admin.from('watchlist_items')
-      .select('media_id, media_type, snapshot, saved_at')
+      .select('media_id, media_type, saved_at')
       .eq('user_id', userId)
       .order('saved_at', { ascending: false })
       .limit(50),
     admin.from('history_items')
-      .select('media_id, snapshot, type, season, episode, updated_at')
+      .select('media_id, type, season, episode, updated_at')
       .eq('user_id', userId)
       .order('updated_at', { ascending: false })
       .limit(100),
   ]);
   if (watchlistResult.error) throw watchlistResult.error;
   if (historyResult.error) throw historyResult.error;
+  recordFetchedPayload(payloadMetrics, watchlistResult.data);
+  recordFetchedPayload(payloadMetrics, historyResult.data);
 
   const watchlist = watchlistResult.data || [];
   const history = historyResult.data || [];
@@ -254,9 +248,6 @@ async function buildUserCandidates(admin, userId, trending, apiKey, now) {
     ...watchlist.map((entry) => String(entry.media_id)),
     ...history.map((entry) => String(entry.media_id)),
   ]);
-  const preferredGenres = [...new Set(
-    [...history, ...watchlist].flatMap((entry) => entry.snapshot?.genre_ids || []),
-  )];
   const preferredMediaType = history.length
     ? mediaType(history[0])
     : (watchlist[0].media_type === 'tv' ? 'tv' : 'movie');
@@ -267,9 +258,7 @@ async function buildUserCandidates(admin, userId, trending, apiKey, now) {
   const weekKey = week.toISOString().slice(0, 10);
   const trendingItem = (trending.results || [])
     .filter((item) => item?.id && item.media_type !== 'person' && !knownIds.has(String(item.id)))
-    .filter((item) => preferredGenres.length
-      ? overlaps(item.genre_ids, preferredGenres)
-      : item.media_type === preferredMediaType)
+    .filter((item) => item.media_type === preferredMediaType)
     .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0];
 
   if (trendingItem) {
@@ -279,14 +268,12 @@ async function buildUserCandidates(admin, userId, trending, apiKey, now) {
       'trending',
       `trending:${weekKey}:${type}:${id}`,
       `${titleOf(trendingItem)} is trending`,
-      preferredGenres.length
-        ? 'Trending now in genres you watch.'
-        : 'A popular pick matching the kind of titles you watch.',
+      'A popular pick matching the kind of titles you watch.',
       mediaHref({ ...trendingItem, media_type: type }),
     ));
   }
 
-  const recentEntry = history.find((entry) => entry.media_id && entry.snapshot);
+  const recentEntry = history.find((entry) => entry.media_id);
   if (recentEntry) {
     const type = mediaType(recentEntry);
     const titleId = String(recentEntry.media_id);
@@ -300,8 +287,7 @@ async function buildUserCandidates(admin, userId, trending, apiKey, now) {
     const recommendation = (recommendations.results || [])
       .filter((item) => item?.id && !knownIds.has(String(item.id)))
       .sort((a, b) => {
-        const genreDifference = Number(overlaps(b.genre_ids, preferredGenres)) - Number(overlaps(a.genre_ids, preferredGenres));
-        return genreDifference || (b.vote_average || 0) - (a.vote_average || 0);
+        return (b.vote_average || 0) - (a.vote_average || 0);
       })[0];
     if (recommendation) {
       const recommendedType = type;
@@ -310,7 +296,7 @@ async function buildUserCandidates(admin, userId, trending, apiKey, now) {
         'recommendation',
         `recommendation:${recommendedType}:${id}`,
         `Picked for you: ${titleOf(recommendation)}`,
-        `Because you watched ${titleOf(recentEntry.snapshot)}.`,
+        'Because you watched a recent title.',
         mediaHref({ ...recommendation, media_type: recommendedType }),
       ));
     }
@@ -385,13 +371,14 @@ async function buildUserCandidates(admin, userId, trending, apiKey, now) {
   return candidates;
 }
 
-async function buildContinueWatchingCandidate(admin, userId, now) {
+async function buildContinueWatchingCandidate(admin, userId, now, payloadMetrics) {
   const { data: history, error: historyError } = await admin.from('history_items')
-    .select('media_id, snapshot, progress_seconds, duration_seconds, type, season, episode, watched_at, updated_at')
+    .select('media_id, progress_seconds, duration_seconds, type, season, episode, watched_at, updated_at')
     .eq('user_id', userId)
     .order('updated_at', { ascending: false })
-    .limit(200);
+    .limit(10);
   if (historyError) throw historyError;
+  recordFetchedPayload(payloadMetrics, history);
 
   const latestByTitle = new Map();
   for (const entry of history || []) {
@@ -404,17 +391,18 @@ async function buildContinueWatchingCandidate(admin, userId, now) {
   const unfinished = [...latestByTitle.values()].filter((entry) => {
     const progress = Number(entry.progress_seconds) || 0;
     const duration = Number(entry.duration_seconds) || 0;
-    return entry.snapshot && progress > 0 && duration > 0 && progress < duration * 0.98;
+    return progress > 0 && duration > 0 && progress < duration * 0.98;
   }).sort((a, b) => Date.parse(a.updated_at || a.watched_at) - Date.parse(b.updated_at || b.watched_at));
   if (!unfinished.length) return null;
 
   const { data: previousReminders, error: reminderError } = await admin.from('notifications')
-    .select('dedupe_key, created_at')
+    .select('created_at')
     .eq('user_id', userId)
     .eq('type', 'continue_watching')
     .order('created_at', { ascending: false })
-    .limit(1000);
+    .limit(1);
   if (reminderError) throw reminderError;
+  recordFetchedPayload(payloadMetrics, previousReminders);
 
   const lastReminderAt = Date.parse(previousReminders?.[0]?.created_at || '');
   if (Number.isFinite(lastReminderAt)
@@ -422,23 +410,39 @@ async function buildContinueWatchingCandidate(admin, userId, now) {
     return null;
   }
 
-  const existingKeys = (previousReminders || []).map((reminder) => reminder.dedupe_key).filter(Boolean);
-  const entry = unfinished.find((candidate) => {
+  let entry;
+  for (const candidate of unfinished) {
     const type = mediaType(candidate);
     const id = String(candidate.media_id);
     const season = Number(candidate.season) || 0;
     const episode = Number(candidate.episode) || 0;
     const key = `continue-watching:${type}:${id}:${season}:${episode}`;
     const legacyKeyPrefix = `continue-watching:${id}:${season}:${episode}:`;
-    return !existingKeys.some((existingKey) => existingKey === key || existingKey.startsWith(legacyKeyPrefix));
-  });
+    const { count: exactMatches, error: exactError } = await admin.from('notifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .eq('type', 'continue_watching')
+      .eq('dedupe_key', key);
+    if (exactError) throw exactError;
+    if (exactMatches) continue;
+
+    const { count: legacyMatches, error: legacyError } = await admin.from('notifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .eq('type', 'continue_watching')
+      .like('dedupe_key', `${legacyKeyPrefix}%`);
+    if (legacyError) throw legacyError;
+    if (!legacyMatches) {
+      entry = candidate;
+      break;
+    }
+  }
   if (!entry) return null;
 
   const type = mediaType(entry);
   const id = String(entry.media_id);
   const season = Number(entry.season) || 0;
   const episode = Number(entry.episode) || 0;
-  const title = titleOf(entry.snapshot);
   const episodeLabel = type === 'tv' && season && episode ? ` · S${season} E${episode}` : '';
   const href = type === 'tv'
     ? season && episode ? `/watch/tv/${id}/${season}/${episode}` : `/tv/${id}`
@@ -448,12 +452,12 @@ async function buildContinueWatchingCandidate(admin, userId, now) {
     'continue_watching',
     key,
     'Continue watching',
-    `Pick up ${title}${episodeLabel} where you left off.`,
+    `Pick up this title${episodeLabel} where you left off.`,
     href,
   );
 }
 
-async function getEnabledSettings(admin) {
+async function getEnabledSettings(admin, payloadMetrics) {
   const settings = [];
   for (let offset = 0; ; offset += USER_BATCH_SIZE) {
     const { data, error } = await admin.from('notification_settings')
@@ -461,6 +465,7 @@ async function getEnabledSettings(admin) {
       .eq('notifications_enabled', true)
       .range(offset, offset + USER_BATCH_SIZE - 1);
     if (error) throw error;
+    recordFetchedPayload(payloadMetrics, data);
     settings.push(...(data || []));
     if (!data || data.length < USER_BATCH_SIZE) break;
   }
@@ -515,6 +520,7 @@ export default async function handler(req, res) {
     return json(res, 503, { error: 'Notification database credentials are not configured.' });
   }
 
+  const payloadMetrics = { supabasePayloadBytes: 0 };
   const cleanup = await admin.from('notifications')
     .delete()
     .neq('type', 'continue_watching')
@@ -523,19 +529,23 @@ export default async function handler(req, res) {
 
   let settings;
   try {
-    settings = await getEnabledSettings(admin);
+    settings = await getEnabledSettings(admin, payloadMetrics);
   } catch (error) {
     console.error('[notifications cron] could not load user settings', error);
     return json(res, 500, { error: 'Could not load notification preferences.' });
   }
   let reminders;
   try {
-    reminders = await fetchActiveTitleReminders(admin);
+    reminders = await fetchActiveTitleReminders(admin, payloadMetrics);
   } catch (error) {
     console.error('[notifications cron] could not load title reminders', error);
     return json(res, 500, { error: 'Could not load title reminders.' });
   }
   if (!settings.length && !reminders.length) {
+    console.log('[notifications cron] run payload', {
+      usersProcessed: 0,
+      supabasePayloadBytes: payloadMetrics.supabasePayloadBytes,
+    });
     return json(res, 200, { ok: true, users: 0, reminders: 0, inserted: 0, pushed: 0 });
   }
 
@@ -576,7 +586,7 @@ export default async function handler(req, res) {
       console.error('[notifications cron] TMDB_API_KEY is not configured; title reminders cannot be checked.');
     } else {
       try {
-        reminderStats = await processTitleReminders(admin, settings, apiKey, reminders);
+        reminderStats = await processTitleReminders(admin, settings, apiKey, reminders, payloadMetrics);
       } catch (error) {
         reminderStats.failures++;
         console.error('[notifications cron] title reminder processing failed', error);
@@ -594,7 +604,9 @@ export default async function handler(req, res) {
       const candidates = [];
       if (trending && apiKey) {
         try {
-          candidates.push(...await buildUserCandidates(admin, setting.user_id, trending, apiKey, new Date()));
+          candidates.push(...await buildUserCandidates(
+            admin, setting.user_id, trending, apiKey, new Date(), payloadMetrics,
+          ));
         } catch (error) {
           candidateFailures++;
           console.error(`[notifications cron] discovery candidate generation failed for user ${setting.user_id}`, error);
@@ -602,7 +614,9 @@ export default async function handler(req, res) {
       }
       if (setting.notify_continue_watching) {
         try {
-          const continueCandidate = await buildContinueWatchingCandidate(admin, setting.user_id, new Date());
+          const continueCandidate = await buildContinueWatchingCandidate(
+            admin, setting.user_id, new Date(), payloadMetrics,
+          );
           if (continueCandidate) candidates.push(continueCandidate);
         } catch (error) {
           candidateFailures++;
@@ -626,6 +640,7 @@ export default async function handler(req, res) {
           candidateFailures++;
           continue;
         }
+        recordFetchedPayload(payloadMetrics, inserted);
         if (!inserted) continue;
         totalInserted++;
 
@@ -636,7 +651,7 @@ export default async function handler(req, res) {
               body: candidate.payload.body,
               url: candidate.payload.href,
               tag: candidate.payload.tag,
-            });
+            }, (data) => recordFetchedPayload(payloadMetrics, data));
             totalPushed += result.sent;
             pushFailures += result.failed;
           } catch (error) {
@@ -647,6 +662,15 @@ export default async function handler(req, res) {
       }
     }));
   }
+
+  const usersProcessed = new Set([
+    ...settings.map((entry) => entry.user_id),
+    ...reminders.map((entry) => entry.user_id),
+  ]).size;
+  console.log('[notifications cron] run payload', {
+    usersProcessed,
+    supabasePayloadBytes: payloadMetrics.supabasePayloadBytes,
+  });
 
   return json(res, candidateFailures ? 207 : 200, {
     ok: candidateFailures === 0,

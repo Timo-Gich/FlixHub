@@ -72,8 +72,8 @@ the app hidden or closed, Web Push can display an operating-system notification.
 Clicking that notification opens the app at its target route.
 
 The QStash job checks each opted-in user's watchlist and watch history every
-five minutes. It creates a trending alert only for a currently trending title that fits the
-user's watched genres (or their usual movie/TV format), a recommendation from
+five minutes. It creates a trending alert only for a currently trending title
+that fits the user's usual movie/TV format, a recommendation from
 their most recently watched title, and release alerts for recent episodes of
 tracked shows or watchlisted movies. Categories are skipped when there is no
 relevant title; there is no daily generic broadcast. A push is sent only after
@@ -84,6 +84,12 @@ per user every seven days and once per unfinished title/episode. Older reminders
 remain as dedupe records so an app refresh cannot recreate them; the job works
 through different unfinished titles instead of repeatedly selecting only the
 most recently watched one.
+
+The job reads only the columns needed for these checks, not the library
+`snapshot` JSON. Continue-watching checks inspect at most the 10 most recently
+updated history rows, and notification deduplication uses a single-row
+timestamp read plus count-only key checks. Each successful run logs the number
+of users processed and the estimated serialized Supabase response payload size.
 
 Run the current `supabase/schema.sql` after deploying this change. It adds the
 notification expiry field/index to existing installations, the `title_reminders`

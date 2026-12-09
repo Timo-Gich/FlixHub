@@ -88,6 +88,7 @@ export default function VideoPlayer({
       <div className="flex items-center gap-3 border-b border-ink-border bg-ink-raised px-3 py-2.5 text-sm shadow-md">
         <Link
           to={backHref}
+          replace
           className="inline-flex w-fit shrink-0 items-center gap-2 rounded-md bg-ink-raised px-3 py-1.5
                      font-semibold text-white ring-1 ring-ink-border transition
                      hover:bg-brand hover:text-white"

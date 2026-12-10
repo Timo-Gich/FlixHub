@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import {
+  useQuery as useSupabaseQuery,
+  useRevalidateTables,
+} from '@supabase-cache-helpers/postgrest-react-query';
 import { useAuth } from '../context/AuthContext';
 import * as local from '../services/libraryService';
 import {
-  fetchCloudLibrary,
+  MEDIA_SNAPSHOT_COLUMNS,
+  LIVE_SNAPSHOT_COLUMNS,
+  fromWatchLaterRow,
+  fromCollectionRow,
+  fromHistoryRow,
+  fromFavLiveRow,
   upsertCloudWatchLater,
   deleteCloudWatchLater,
   upsertCloudHistory,
@@ -43,6 +54,12 @@ import {
 
 const MERGED_FLAG = 'flixhub.mergedToCloud';
 const PROGRESS_DEBOUNCE_MS = 4000;
+const LIBRARY_TABLES = [
+  { table: 'watchlist_items' },
+  { table: 'history_items' },
+  { table: 'collections' },
+  { table: 'favorites_live' },
+];
 
 // Shared realtime channels: every useLibrary() instance (each MovieCard!)
 // subscribes to the same per-user channel. Without this, N mounted cards = N
@@ -100,16 +117,107 @@ function historyEntryKey(entry) {
   return `${entry?.movie?.id}|${entry?.season ?? 0}|${entry?.episode ?? 0}`;
 }
 
-/**
- * Hybrid library hook. Guests use localStorage exactly as before; signed-in
- * users read/write Supabase with a local mirror for instant UI updates.
- * On first sign-in, local items are merged up into the cloud once.
- */
-import { createContext, useContext } from 'react';
-
 const LibraryContext = createContext(null);
+const CloudLibraryContext = createContext(null);
 
 export function LibraryProvider({ children }) {
+  const supabase = getSupabase();
+  if (supabase) {
+    return (
+      <CloudLibraryProvider supabase={supabase}>
+        <LibraryStateProvider>{children}</LibraryStateProvider>
+      </CloudLibraryProvider>
+    );
+  }
+  return <LibraryStateProvider>{children}</LibraryStateProvider>;
+}
+
+function CloudLibraryProvider({ children, supabase }) {
+  const { user } = useAuth();
+  const userId = user?.id || '';
+  const watchlistQuery = useSupabaseQuery(
+    supabase.from('watchlist_items')
+      .select(`media_id, media_type, saved_at, collection_id, ${MEDIA_SNAPSHOT_COLUMNS}`)
+      .eq('user_id', userId)
+      .order('saved_at', { ascending: false }),
+    { enabled: Boolean(userId) },
+  );
+  const historyQuery = useSupabaseQuery(
+    supabase.from('history_items')
+      .select(`media_id, progress_seconds, duration_seconds, type, season, episode, watched_at, updated_at, ${MEDIA_SNAPSHOT_COLUMNS}`)
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false })
+      .limit(local.MAX_HISTORY),
+    { enabled: Boolean(userId) },
+  );
+  const collectionsQuery = useSupabaseQuery(
+    supabase.from('collections')
+      .select('id, name, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: true }),
+    { enabled: Boolean(userId) },
+  );
+  const favoritesQuery = useSupabaseQuery(
+    supabase.from('favorites_live')
+      .select(`channel_id, saved_at, ${LIVE_SNAPSHOT_COLUMNS}`)
+      .eq('user_id', userId)
+      .order('saved_at', { ascending: false }),
+    { enabled: Boolean(userId) },
+  );
+  const revalidateLibrary = useRevalidateTables(LIBRARY_TABLES);
+  const revalidateLibraryRef = useRef(revalidateLibrary);
+  revalidateLibraryRef.current = revalidateLibrary;
+  const refreshLibrary = useCallback(() => revalidateLibraryRef.current(), []);
+  const revalidateWatchlist = useRevalidateTables([{ table: 'watchlist_items' }]);
+  const revalidateHistory = useRevalidateTables([{ table: 'history_items' }]);
+  const revalidateCollections = useRevalidateTables([{ table: 'collections' }]);
+  const revalidateFavorites = useRevalidateTables([{ table: 'favorites_live' }]);
+  const tableRevalidators = {
+    watchlist_items: revalidateWatchlist,
+    history_items: revalidateHistory,
+    collections: revalidateCollections,
+    favorites_live: revalidateFavorites,
+  };
+  const cloudMutation = useMutation({
+    mutationFn: ({ operation }) => operation(),
+    onSuccess: (_result, variables) => Promise.all(
+      variables.tables.map((table) => tableRevalidators[table]()),
+    ),
+  });
+  const mutateCloud = useCallback(
+    (operation, tables) => cloudMutation.mutateAsync({ operation, tables }),
+    [cloudMutation.mutateAsync],
+  );
+  const cloudData = useMemo(() => {
+    if (!watchlistQuery.data || !historyQuery.data || !collectionsQuery.data || !favoritesQuery.data) return null;
+    return {
+      watchLater: watchlistQuery.data.map(fromWatchLaterRow),
+      history: historyQuery.data.map(fromHistoryRow),
+      collections: collectionsQuery.data.map(fromCollectionRow),
+      favoritesLive: favoritesQuery.data.map(fromFavLiveRow),
+    };
+  }, [watchlistQuery.data, historyQuery.data, collectionsQuery.data, favoritesQuery.data]);
+  const queryError = watchlistQuery.error || historyQuery.error || collectionsQuery.error || favoritesQuery.error;
+  const value = useMemo(() => ({
+    data: cloudData,
+    error: queryError,
+    isLoading: [watchlistQuery, historyQuery, collectionsQuery, favoritesQuery].some((query) => query.isPending),
+    refresh: refreshLibrary,
+    mutate: mutateCloud,
+  }), [
+    cloudData,
+    queryError,
+    watchlistQuery.isPending,
+    historyQuery.isPending,
+    collectionsQuery.isPending,
+    favoritesQuery.isPending,
+    refreshLibrary,
+    mutateCloud,
+  ]);
+  return <CloudLibraryContext.Provider value={value}>{children}</CloudLibraryContext.Provider>;
+}
+
+function LibraryStateProvider({ children }) {
   const value = useLibraryState();
   return (
     <LibraryContext.Provider value={value}>
@@ -137,6 +245,8 @@ export function useLibrary() {
 function useLibraryState() {
   const { user, isGuest, invalidateSession } = useAuth();
   const userId = user?.id ?? null;
+  const cloudQuery = useContext(CloudLibraryContext);
+  const runCloudMutation = cloudQuery?.mutate || ((operation) => operation());
   const activeUserId = useRef(userId);
   const [watchLater, setWatchLater] = useState(() => local.getWatchLater());
   const [collections, setCollections] = useState(() => local.getCollections());
@@ -216,6 +326,20 @@ function useLibraryState() {
       setSyncing(false);
       return;
     }
+    if (!cloudQuery?.data) {
+      if (cloudQuery?.error) {
+        if (isAuthError(cloudQuery.error)) void invalidateSession(userId);
+        else {
+          console.error('[library] cloud sync failed', cloudQuery.error);
+          showLibraryError('Your library could not be synced. Please try again.');
+        }
+        setSyncing(false);
+      } else {
+        setSyncing(Boolean(cloudQuery?.isLoading));
+      }
+      return;
+    }
+
     const guestLibrary = {
       watchLater: local.getWatchLater(),
       collections: local.getCollections(),
@@ -227,9 +351,7 @@ function useLibraryState() {
     (async () => {
       setSyncing(true);
       try {
-        const cloud = await fetchCloudLibrary(userId);
-        if (cancelled) return;
-
+        const cloud = cloudQuery.data;
         applyCloudLibrary(cloud);
         let flag = null;
         try { flag = localStorage.getItem(`${MERGED_FLAG}:${userId}`); } catch { /* ignore */ }
@@ -261,6 +383,8 @@ function useLibraryState() {
           applyCloudLibrary({ watchLater: mergedWL, collections: mergedCollections, history: mergedHist, favoritesLive: mergedFav });
           clearPendingGuestLibrary();
           try { localStorage.setItem(`${MERGED_FLAG}:${userId}`, String(Date.now())); } catch { /* ignore */ }
+          await cloudQuery.refresh();
+          if (cancelled) return;
         } else if (!flag) {
           clearPendingGuestLibrary();
           try { localStorage.setItem(`${MERGED_FLAG}:${userId}`, String(Date.now())); } catch { /* ignore */ }
@@ -277,7 +401,19 @@ function useLibraryState() {
       }
     })();
     return () => { cancelled = true; };
-  }, [userId, applyCloudLibrary, invalidateSession, showLibraryError, setWatchLaterValue, setCollectionsValue, setHistoryValue, setFavoritesLiveValue]);
+  }, [
+    userId,
+    cloudQuery?.data,
+    cloudQuery?.error,
+    cloudQuery?.isLoading,
+    applyCloudLibrary,
+    invalidateSession,
+    showLibraryError,
+    setWatchLaterValue,
+    setCollectionsValue,
+    setHistoryValue,
+    setFavoritesLiveValue,
+  ]);
 
   // Real-time: reflect writes from other devices on the same account.
   // One shared channel per user (see attachRealtime) — every hook instance
@@ -287,8 +423,7 @@ function useLibraryState() {
     let active = true;
     const reload = async () => {
       try {
-        const cloud = await fetchCloudLibrary(userId);
-        if (active) applyCloudLibrary(cloud);
+        if (active) await cloudQuery?.refresh();
       } catch (err) {
         if (isAuthError(err)) await invalidateSession(userId);
         else console.warn('[library] realtime refresh failed', err);
@@ -299,7 +434,7 @@ function useLibraryState() {
       active = false;
       detach();
     };
-  }, [userId, applyCloudLibrary, invalidateSession]);
+  }, [userId, cloudQuery?.refresh, invalidateSession]);
 
   const flushProgress = useCallback(async () => {
     if (!userId || pendingProgress.current.size === 0) return;
@@ -309,7 +444,7 @@ function useLibraryState() {
       .filter(Boolean);
     if (!entries.length) return;
     try {
-      await upsertCloudHistory(userId, entries);
+      await runCloudMutation(() => upsertCloudHistory(userId, entries), ['history_items']);
       if (activeUserId.current !== userId) return;
       const completed = batch
         .filter(([key, captured]) => pendingProgress.current.get(key)?.version === captured.version)
@@ -342,7 +477,7 @@ function useLibraryState() {
         progressTimer.current = setTimeout(flushProgress, PROGRESS_DEBOUNCE_MS);
       }
     }
-  }, [userId, setHistoryValue]);
+  }, [userId, runCloudMutation, setHistoryValue]);
 
   const toggleSaved = useCallback(
     async (movie) => {
@@ -361,13 +496,13 @@ function useLibraryState() {
       }
       try {
         if (next) {
-          await upsertCloudWatchLater(userId, [entry]);
+          await runCloudMutation(() => upsertCloudWatchLater(userId, [entry]), ['watchlist_items']);
           if (activeUserId.current !== userId) return next;
           upsertWatchLaterCache(entry);
           setWatchLaterValue([entry, ...watchLaterRef.current.filter((item) => item?.movie?.id !== movie.id)]);
         }
         else {
-          await deleteCloudWatchLater(userId, movie.id);
+          await runCloudMutation(() => deleteCloudWatchLater(userId, movie.id), ['watchlist_items']);
           if (activeUserId.current !== userId) return next;
           removeWatchLaterCache(movie.id);
           setWatchLaterValue(watchLaterRef.current.filter((item) => item?.movie?.id !== movie.id));
@@ -383,7 +518,7 @@ function useLibraryState() {
       }
       return next;
     },
-    [userId, setWatchLaterValue, showLibraryError],
+    [userId, runCloudMutation, setWatchLaterValue, showLibraryError],
   );
 
   const saveToCollection = useCallback(async (movie, collectionId = null) => {
@@ -405,7 +540,7 @@ function useLibraryState() {
       return true;
     }
     try {
-      await upsertCloudWatchLater(userId, [entry]);
+      await runCloudMutation(() => upsertCloudWatchLater(userId, [entry]), ['watchlist_items']);
       if (activeUserId.current !== userId) return true;
       upsertWatchLaterCache(entry);
       setWatchLaterValue([
@@ -423,14 +558,14 @@ function useLibraryState() {
       showLibraryError('Your watchlist change could not be saved.');
       return false;
     }
-  }, [userId, setWatchLaterValue, showLibraryError]);
+  }, [userId, runCloudMutation, setWatchLaterValue, showLibraryError]);
 
   const createCollection = useCallback(async (name) => {
     const cleanName = name.trim();
     if (!cleanName) return null;
     try {
       const collection = userId
-        ? await createCloudCollection(userId, cleanName)
+        ? await runCloudMutation(() => createCloudCollection(userId, cleanName), ['collections'])
         : createLocalCollection(cleanName);
       if (!collection) return null;
       const next = userId ? [collection, ...collectionsRef.current] : local.getCollections();
@@ -442,7 +577,7 @@ function useLibraryState() {
       showLibraryError('Your collection could not be created.');
       return null;
     }
-  }, [userId, setCollectionsValue, showLibraryError]);
+  }, [userId, runCloudMutation, setCollectionsValue, showLibraryError]);
 
   const renameCollection = useCallback(async (id, name) => {
     const cleanName = name.trim();
@@ -456,7 +591,7 @@ function useLibraryState() {
       return true;
     }
     try {
-      await renameCloudCollection(userId, id, cleanName);
+      await runCloudMutation(() => renameCloudCollection(userId, id, cleanName), ['collections']);
       if (activeUserId.current !== userId) return true;
       replaceCollectionsCache(next);
       return true;
@@ -467,7 +602,7 @@ function useLibraryState() {
       showLibraryError('Your collection could not be renamed.');
       return false;
     }
-  }, [userId, setCollectionsValue, showLibraryError]);
+  }, [userId, runCloudMutation, setCollectionsValue, showLibraryError]);
 
   const deleteCollection = useCallback(async (id) => {
     const previousCollections = collectionsRef.current;
@@ -484,7 +619,10 @@ function useLibraryState() {
       return true;
     }
     try {
-      await deleteCloudCollection(userId, id);
+      await runCloudMutation(
+        () => deleteCloudCollection(userId, id),
+        ['collections', 'watchlist_items'],
+      );
       if (activeUserId.current !== userId) return true;
       replaceCollectionsCache(collectionsRef.current);
       replaceWatchLaterCache(uncategorized);
@@ -497,7 +635,7 @@ function useLibraryState() {
       showLibraryError('Your collection could not be deleted.');
       return false;
     }
-  }, [userId, setCollectionsValue, setWatchLaterValue, showLibraryError]);
+  }, [userId, runCloudMutation, setCollectionsValue, setWatchLaterValue, showLibraryError]);
 
   const moveMovieToCollection = useCallback(async (watchlistItemId, collectionId = null) => {
     if (collectionId && !collectionsRef.current.some((collection) => collection.id === collectionId)) return false;
@@ -513,7 +651,10 @@ function useLibraryState() {
       return true;
     }
     try {
-      await moveCloudWatchLater(userId, watchlistItemId, collectionId || null);
+      await runCloudMutation(
+        () => moveCloudWatchLater(userId, watchlistItemId, collectionId || null),
+        ['watchlist_items'],
+      );
       if (activeUserId.current !== userId) return true;
       replaceWatchLaterCache(next);
       return true;
@@ -524,7 +665,7 @@ function useLibraryState() {
       showLibraryError('The movie could not be moved.');
       return false;
     }
-  }, [userId, setWatchLaterValue, showLibraryError]);
+  }, [userId, runCloudMutation, setWatchLaterValue, showLibraryError]);
 
   const removeSaved = useCallback(
     async (id) => {
@@ -535,7 +676,7 @@ function useLibraryState() {
         return;
       }
       try {
-        await deleteCloudWatchLater(userId, id);
+        await runCloudMutation(() => deleteCloudWatchLater(userId, id), ['watchlist_items']);
         if (activeUserId.current !== userId) return;
         removeWatchLaterCache(id);
       } catch (err) {
@@ -545,7 +686,7 @@ function useLibraryState() {
         showLibraryError('Your watchlist item could not be removed.');
       }
     },
-    [userId, setWatchLaterValue, showLibraryError],
+    [userId, runCloudMutation, setWatchLaterValue, showLibraryError],
   );
 
   const logPlayed = useCallback(
@@ -562,7 +703,7 @@ function useLibraryState() {
       const key = historyEntryKey(entry);
       setHistoryValue([entry, ...current.filter((item) => historyEntryKey(item) !== key)]);
       try {
-        await upsertCloudHistory(userId, [entry]);
+        await runCloudMutation(() => upsertCloudHistory(userId, [entry]), ['history_items']);
         if (activeUserId.current !== userId) return;
         upsertHistoryCache(entry);
         setHistoryValue([entry, ...historyRef.current.filter((item) => historyEntryKey(item) !== key)]);
@@ -573,7 +714,7 @@ function useLibraryState() {
         showLibraryError('Your watch history could not be saved.');
       }
     },
-    [userId, setHistoryValue, showLibraryError],
+    [userId, runCloudMutation, setHistoryValue, showLibraryError],
   );
 
   const updateProgress = useCallback(
@@ -615,7 +756,7 @@ function useLibraryState() {
         return;
       }
       try {
-        await deleteCloudHistory(userId, id);
+        await runCloudMutation(() => deleteCloudHistory(userId, id), ['history_items']);
         if (activeUserId.current !== userId) return;
         removeHistoryCache(id);
         pendingProgress.current.forEach((_, key) => {
@@ -628,7 +769,7 @@ function useLibraryState() {
         showLibraryError('Your history item could not be removed.');
       }
     },
-    [userId, setHistoryValue, showLibraryError],
+    [userId, runCloudMutation, setHistoryValue, showLibraryError],
   );
 
   const clearAllHistory = useCallback(async () => {
@@ -641,7 +782,7 @@ function useLibraryState() {
       return;
     }
     try {
-      await clearCloudHistory(userId);
+      await runCloudMutation(() => clearCloudHistory(userId), ['history_items']);
       if (activeUserId.current !== userId) return;
       clearHistoryCache();
       clearTimeout(progressTimer.current);
@@ -652,7 +793,7 @@ function useLibraryState() {
       setHistoryValue(previous);
       showLibraryError('Your watch history could not be cleared.');
     }
-  }, [userId, setHistoryValue, showLibraryError]);
+  }, [userId, runCloudMutation, setHistoryValue, showLibraryError]);
 
   const toggleFav = useCallback(
     async (channel) => {
@@ -672,13 +813,13 @@ function useLibraryState() {
       }
       try {
         if (next) {
-          await upsertCloudFavLive(userId, [entry]);
+          await runCloudMutation(() => upsertCloudFavLive(userId, [entry]), ['favorites_live']);
           if (activeUserId.current !== userId) return next;
           upsertFavoritesLiveCache(entry);
           setFavoritesLiveValue([entry, ...favoritesLiveRef.current.filter((item) => (item?.channel?.id ?? item?.channel?.name) !== key)]);
         }
         else {
-          await deleteCloudFavLive(userId, key);
+          await runCloudMutation(() => deleteCloudFavLive(userId, key), ['favorites_live']);
           if (activeUserId.current !== userId) return next;
           removeFavoritesLiveCache(key);
           setFavoritesLiveValue(favoritesLiveRef.current.filter((item) => (item?.channel?.id ?? item?.channel?.name) !== key));
@@ -694,7 +835,7 @@ function useLibraryState() {
       }
       return next;
     },
-    [userId, setFavoritesLiveValue, showLibraryError],
+    [userId, runCloudMutation, setFavoritesLiveValue, showLibraryError],
   );
 
   useEffect(() => () => {

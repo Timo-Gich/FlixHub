@@ -42,7 +42,7 @@ export async function fetchNotifications(userId) {
   const sb = requireSupabase();
   const { data, error } = await sb
     .from('notifications')
-    .select('*')
+    .select('id, user_id, type, payload, dedupe_key, read_at, created_at, expires_at')
     .eq('user_id', userId)
     .gt('expires_at', now)
     .order('created_at', { ascending: false })
@@ -112,7 +112,7 @@ export async function createNotification(userId, notification) {
       },
       { onConflict: 'user_id,dedupe_key', ignoreDuplicates: true },
     )
-    .select('*')
+    .select('id, user_id, type, payload, dedupe_key, read_at, created_at, expires_at')
     .maybeSingle();
   if (error) throw error;
   return data;

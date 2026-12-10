@@ -3,6 +3,7 @@ import { getSupabase, isSupabaseConfigured } from '../services/supabaseClient';
 import { fetchProfileAvatar } from '../services/avatarService';
 import { clearLibraryCache } from '../services/libraryService';
 import { isAuthError } from '../services/authService';
+import { queryClient } from '../services/queryClient';
 
 const AuthContext = createContext({
   user: null,
@@ -32,7 +33,10 @@ export function AuthProvider({ children }) {
     const previousUserId = sessionRef.current?.user?.id;
     const nextUserId = nextSession?.user?.id;
     if (previousUserId !== nextUserId) {
-      if (previousUserId) clearLibraryCache();
+      if (previousUserId) {
+        clearLibraryCache();
+        queryClient.clear();
+      }
       setAvatar(null);
       setAvatarLoading(Boolean(nextUserId));
     } else if (!nextUserId) {

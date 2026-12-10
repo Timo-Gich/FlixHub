@@ -10,7 +10,9 @@
     "setup:qstash": "node scripts/setup-qstash.mjs"
   },
   "dependencies": {
+    "@supabase-cache-helpers/postgrest-react-query": "^1.13.9",
     "@supabase/supabase-js": "^2.118.0",
+    "@tanstack/react-query": "^5.108.7",
     "@upstash/qstash": "^2.12.2",
     "@vercel/analytics": "^2.0.1",
     "@vidstack/react": "^1.15.6",

@@ -39,8 +39,7 @@ export function mergeHistory(localItems = [], cloudItems = []) {
     });
   }
   return [...map.values()]
-    .sort((a, b) => (b.updatedAt || b.watchedAt || 0) - (a.updatedAt || a.watchedAt || 0))
-    .slice(0, 200);
+    .sort((a, b) => (b.updatedAt || b.watchedAt || 0) - (a.updatedAt || a.watchedAt || 0));
 }
 
 export function mergeFavoritesLive(localItems = [], cloudItems = []) {

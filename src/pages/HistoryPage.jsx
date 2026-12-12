@@ -152,10 +152,10 @@ function HistoryRow({ entry, onRemove }) {
 
 /**
  * /history — watch history grouped by day, with clear-all, remove-individual
- * (swipe on touch / ✕ on desktop), and an auto-cap that trims the oldest.
+ * (swipe on touch / ✕ on desktop), with a guest-only auto-cap.
  */
 export default function HistoryPage() {
-  const { history: items, removeHistory, clearAllHistory, syncing } = useLibrary();
+  const { history: items, removeHistory, clearAllHistory, syncing, isGuest } = useLibrary();
   const displayItems = latestHistoryByTitle(items);
   const [confirmClear, setConfirmClear] = useState(false);
 
@@ -225,7 +225,7 @@ export default function HistoryPage() {
 
         <SyncNudge hasItems={displayItems.length > 0} />
 
-        {items.length >= MAX_HISTORY && (
+        {isGuest && items.length >= MAX_HISTORY && (
           <p className="mt-1 text-xs text-muted">
             History is capped at the most recent {MAX_HISTORY}; the oldest entries are trimmed automatically.
           </p>

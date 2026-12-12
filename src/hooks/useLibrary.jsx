@@ -146,8 +146,7 @@ function CloudLibraryProvider({ children, supabase }) {
     supabase.from('history_items')
       .select(`media_id, progress_seconds, duration_seconds, type, season, episode, watched_at, updated_at, ${MEDIA_SNAPSHOT_COLUMNS}`)
       .eq('user_id', userId)
-      .order('updated_at', { ascending: false })
-      .limit(local.MAX_HISTORY),
+      .order('updated_at', { ascending: false }),
     { enabled: Boolean(userId) },
   );
   const collectionsQuery = useSupabaseQuery(

@@ -5,7 +5,6 @@
 // ----------------------------------------------------------------------------
 
 import { getSupabase } from './supabaseClient';
-import { MAX_HISTORY } from './libraryService';
 
 export const MEDIA_SNAPSHOT_COLUMNS = `
   snapshot_id:snapshot->id,
@@ -187,7 +186,7 @@ export async function upsertCloudHistory(userId, items) {
   const sb = getSupabase();
   if (!sb || !userId) return;
   if (!items.length) return;
-  const rows = items.slice(0, MAX_HISTORY).map((e) => toHistoryRow(userId, e));
+  const rows = items.map((e) => toHistoryRow(userId, e));
   const { error } = await sb.from('history_items').upsert(rows, { onConflict: 'user_id,media_id,season,episode' });
   if (error) throw error;
 }

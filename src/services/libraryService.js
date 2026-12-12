@@ -12,7 +12,7 @@ const FAVORITES_LIVE_KEY = 'flixhub.favoritesLive';
 const GUEST_LIBRARY_PENDING_KEY = 'flixhub.guestLibraryPending';
 const CHANGE_EVENT = 'flixhub:library';
 
-// Hard cap for history — oldest entries are trimmed past this.
+// Guest-only hard cap. Signed-in cloud history is not limited by this value.
 export const MAX_HISTORY = 200;
 
 // A watch counts as "finished" once progress reaches ~98% of its duration. Used
@@ -103,7 +103,7 @@ export function removeWatchLaterCache(id) {
 export function upsertHistoryCache(entry) {
   updateCacheList(HISTORY_KEY, (items) => {
     const key = historyKey(entry);
-    return [entry, ...items.filter((item) => historyKey(item) !== key)].slice(0, MAX_HISTORY);
+    return [entry, ...items.filter((item) => historyKey(item) !== key)];
   });
 }
 
@@ -111,7 +111,7 @@ export function replaceHistoryForMediaCache(id, entries) {
   updateCacheList(HISTORY_KEY, (items) => [
     ...entries,
     ...items.filter((item) => item?.movie?.id !== id),
-  ].slice(0, MAX_HISTORY));
+  ]);
 }
 
 export function removeHistoryCache(id) {
@@ -277,8 +277,8 @@ export function getHistory() {
 }
 
 /**
- * Record a movie as played. Upserts by id (re-watching moves it to the front
- * rather than duplicating), then trims to MAX_HISTORY (oldest dropped).
+ * Record a movie as played for a guest. Upserts by id (re-watching moves it to
+ * the front rather than duplicating), then trims to MAX_HISTORY (oldest dropped).
  */
 export function logPlayed(movie, opts = {}) {
   if (!movie?.id) return;

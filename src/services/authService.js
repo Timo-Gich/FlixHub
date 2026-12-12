@@ -5,6 +5,7 @@
 
 import { getSupabase } from './supabaseClient';
 import { clearLibraryCache } from './libraryService';
+import { removePushSubscription } from './notificationService';
 
 const AUTH_ERROR_CODES = new Set([
   'invalid_grant',
@@ -58,6 +59,14 @@ export async function signInWithEmail(email, redirectTo) {
 export async function signOut() {
   const sb = getSupabase();
   if (sb) {
+    try {
+      const { data } = await sb.auth.getSession();
+      const userId = data.session?.user?.id;
+      if (userId) await removePushSubscription(userId);
+    } catch (cleanupError) {
+      console.warn('[auth] could not clean up push subscription during sign-out', cleanupError);
+    }
+
     const { error } = await sb.auth.signOut();
     if (error) throw error;
   }

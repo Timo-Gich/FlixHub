@@ -244,16 +244,32 @@ export async function enablePushNotifications(userId, accessToken) {
 
 export async function removePushSubscription(userId) {
   const sb = requireSupabase();
-  const registration = await navigator.serviceWorker.getRegistration('/');
-  const subscription = await registration?.pushManager.getSubscription();
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = await registration.pushManager.getSubscription();
   if (subscription) {
-    const { error } = await sb
-      .from('push_subscriptions')
-      .delete()
-      .eq('user_id', userId)
-      .eq('endpoint', subscription.endpoint);
-    if (error) throw error;
-    await subscription.unsubscribe();
+    let databaseError;
+    try {
+      const { error } = await sb
+        .from('push_subscriptions')
+        .delete()
+        .eq('user_id', userId)
+        .eq('endpoint', subscription.endpoint);
+      if (error) throw error;
+    } catch (error) {
+      databaseError = error;
+    }
+
+    let unsubscribeError;
+    try {
+      await subscription.unsubscribe();
+    } catch (error) {
+      unsubscribeError = error;
+    }
+
+    if (databaseError) throw databaseError;
+    if (unsubscribeError) throw unsubscribeError;
   }
 }
 

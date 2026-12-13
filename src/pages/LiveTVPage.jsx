@@ -89,6 +89,8 @@ export default function LiveTVPage({ initialSource = readSource() }) {
   } = useVoiceSearch(setQuery);
   const { favoritesLive: favState } = useLibrary();
   const [page, setPage] = useState(1);
+  const [daddyPage, setDaddyPage] = useState(1);
+  const DADDYLIVE_PAGE_SIZE = 40;
   const tabRailRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -240,11 +242,16 @@ export default function LiveTVPage({ initialSource = readSource() }) {
   // Reset pagination whenever the grid's input set changes.
   useEffect(() => {
     setPage(1);
+    setDaddyPage(1);
   }, [source, tab, query, favState, channels, country]);
 
   const shownCount = Math.min(page * PAGE_SIZE, visible.length);
   const paged = visible.slice(0, shownCount);
   const hasMore = shownCount < visible.length;
+
+  const daddyShown = Math.min(daddyPage * DADDYLIVE_PAGE_SIZE, altVisible.length);
+  const daddyPaged = altVisible.slice(0, daddyShown);
+  const daddyHasMore = daddyShown < altVisible.length;
 
   const retry = () => {
     setError(false);
@@ -491,15 +498,27 @@ export default function LiveTVPage({ initialSource = readSource() }) {
             </div>
           )}
 
-          {source === DADDYLIVE_SOURCE && altVisible.length > 0 && (
+          {source === DADDYLIVE_SOURCE && daddyPaged.length > 0 && (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-              {altVisible.map((ch) => (
+              {daddyPaged.map((ch) => (
                 <LiveChannelCard
                   key={ch.id}
                   channel={ch}
                   to={`/live/daddylive/${encodeURIComponent(ch.id)}`}
                 />
               ))}
+            </div>
+          )}
+
+          {source === DADDYLIVE_SOURCE && daddyHasMore && (
+            <div className="mt-9 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setDaddyPage((p) => p + 1)}
+                className="rounded-xl border border-white/10 bg-white/[0.05] px-7 py-3 text-sm font-semibold text-white transition hover:border-brand/40 hover:bg-white/[0.09] focus:outline-none focus:ring-2 focus:ring-brand/50"
+              >
+                Load {Math.min(DADDYLIVE_PAGE_SIZE, altVisible.length - daddyShown)} more channels
+              </button>
             </div>
           )}
         </section>

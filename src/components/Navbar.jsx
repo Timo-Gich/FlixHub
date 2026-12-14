@@ -425,7 +425,7 @@ return (
               setMenuOpen((open) => !open);
               setMobileSearchOpen(false);
             }}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-white/90
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-white/90
                        transition hover:text-white"
           >
             {menuOpen ? (
@@ -447,7 +447,7 @@ return (
             type="button"
             aria-label={theme === 'dark' ? 'Switch to cinema theme' : 'Switch to dark theme'}
             onClick={() => setTheme((prev) => (prev === 'dark' ? 'cinema' : 'dark'))}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-white/90
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-white/90
                        transition hover:text-white"
           >
             {theme === 'dark' ? (

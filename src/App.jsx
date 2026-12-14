@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useLayoutEffect } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import { isPlayerPath, saveScroll, readScroll } from './services/scrollMem';
@@ -66,26 +66,47 @@ function VercelAnalytics() {
 function ScrollMem() {
   const location = useLocation();
   const { pathname, key, state } = location;
+  const restorationPending = useRef(false);
 
   // On arrival, restore this page's saved offset (0 for players / first visit).
-  useEffect(() => {
+  useLayoutEffect(() => {
     const restoreRouteScroll = state?.restoreRouteScroll === true;
-    window.scrollTo(
-      0,
-      isPlayerPath(pathname)
-        ? 0
-        : readScroll(key, restoreRouteScroll ? pathname : undefined),
-    );
+    const top = isPlayerPath(pathname)
+      ? 0
+      : readScroll(key, restoreRouteScroll ? pathname : undefined);
+    restorationPending.current = true;
+    const restoreScroll = () => {
+      if (document.documentElement.scrollHeight - window.innerHeight < top) return false;
+      window.scrollTo({
+        left: 0,
+        top,
+        behavior: 'instant',
+      });
+      restorationPending.current = false;
+      return true;
+    };
+
+    if (restoreScroll()) return undefined;
+
+    const pageRoot = document.getElementById('root');
+    if (!pageRoot) return undefined;
+    const observer = new ResizeObserver(() => {
+      if (restoreScroll()) observer.disconnect();
+    });
+    observer.observe(pageRoot);
+    return () => observer.disconnect();
   }, [key, pathname, state]);
 
   // While on a page, follow its scrolling; persist the final offset on leave.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isPlayerPath(pathname)) return;
-    const onScroll = () => saveScroll(key);
+    const onScroll = () => {
+      if (!restorationPending.current) saveScroll(key);
+    };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
-      saveScroll(key, pathname);
+      if (!restorationPending.current) saveScroll(key, pathname);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, pathname]);
@@ -98,6 +119,7 @@ function AppNavigationHistory() {
   const navigationType = useNavigationType();
 
   useLayoutEffect(() => {
+    window.history.scrollRestoration = 'manual';
     trackAppLocation(location, navigationType);
   }, [location, navigationType]);
 

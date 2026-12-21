@@ -22,6 +22,8 @@ import BottomNav from './components/BottomNav';
 import LoginPage from './pages/LoginPage';
 import AuthCallback from './pages/AuthCallback';
 import AccountPage from './pages/AccountPage';
+import { PlayerProvider } from './context/PlayerContext';
+import GlobalPlayer from './components/GlobalPlayer';
 import DiscoverPage from './pages/DiscoverPage';
 import GenrePage from './pages/GenrePage';
 import ReviewsPage from './pages/ReviewsPage';
@@ -147,7 +149,9 @@ export default function App() {
     <AuthProvider>
     <LibraryProvider>
     <BrowserRouter>
+      <PlayerProvider>
       <NotificationsProvider>
+      <GlobalPlayer />
       <VercelAnalytics />
       <AppNavigationHistory />
       <SessionExpiryRedirect />
@@ -202,6 +206,7 @@ export default function App() {
       <BottomNav />
       <div className="h-14 md:hidden" aria-hidden="true" />
       </NotificationsProvider>
+      </PlayerProvider>
     </BrowserRouter>
     </LibraryProvider>
     </AuthProvider>

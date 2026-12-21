@@ -5,6 +5,7 @@ import { fetchTVDetails } from '../services/tmdbService';
 import { useMovieData } from '../hooks/useMovieData';
 import { FINISH_THRESHOLD } from '../services/libraryService';
 import { useLibrary } from '../hooks/useLibrary.jsx';
+import { usePlayer } from '../context/PlayerContext';
 import { saveLastSeason, markEpisodeWatched } from '../services/seasonMem';
 
 // Only treat an episode as "started" after this much real watch time (in
@@ -20,6 +21,7 @@ const LOG_BEFORE_LOG = 10;
 export default function WatchTVPage() {
   const { id, season, episode } = useParams();
   const { logPlayed, updateProgress } = useLibrary();
+  const { startPlayback } = usePlayer();
   const hasValidId =
     id !== undefined &&
     !Number.isNaN(Number(id)) &&
@@ -32,6 +34,24 @@ export default function WatchTVPage() {
     () => fetchTVDetails(id),
     [id],
   );
+
+  // Register this episode with the global mini-player so playback survives
+  // navigation away from the watch route (the mini-player takes over once
+  // minimized / the user leaves /watch). GlobalPlayer defers to VideoPlayer
+  // while on a watch route, so this only surfaces as the mini-player.
+  useEffect(() => {
+    if (hasValidId && details?.id) {
+      startPlayback({
+        mediaId: id,
+        mediaType: 'tv',
+        season: Number(season),
+        episode: Number(episode),
+        serverId: 'server1',
+        title: details.name,
+        poster: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : null,
+      });
+    }
+  }, [id, season, episode, details?.id, hasValidId, startPlayback]);
 
   // Which episode this player instance represents, so history/progress writes are
   // scoped to it and can never leak onto another episode of the same series.

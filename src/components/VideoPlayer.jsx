@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import useEmbedServer from '../hooks/useEmbedServer';
-import useDelayedLoadingMessage, { SLOW_LOADING_MESSAGE } from '../hooks/useDelayedLoadingMessage';
 import { hasPriorAppPath } from '../services/appNavigation';
+import { usePlayer } from '../context/PlayerContext';
 import ServerDropdown from './ServerDropdown';
 
 // Third-party player notice visibility timing.
@@ -10,26 +9,11 @@ const NOTE_VISIBLE_MS = 5000; // How long the note stays fully shown.
 const NOTE_FADE_MS = 1000; // Fade-out duration (matches the CSS transition).
 
 /**
- * Shared movie / TV player with a server dropdown.
+ * Shared movie / TV player chrome with a server dropdown and layout slot.
  *
- * Renders an always-visible top bar containing the Back button, the
- * "Now playing" label and a single server dropdown (Server 1/2/3). The player
- * iframe is keyed by its src so switching servers remounts it and forces the
- * new source to load, with a loading spinner while it does.
- *
- * Props:
- *   - type        : 'movie' | 'tv'
- *   - id          : TMDb id (or IMDb id for the IMDb watch route)
- *   - season      : (TV only) season number
- *   - episode     : (TV only) episode number
- *   - servers     : optional server list override (e.g. IMDb-only VidSrc)
- *   - rawId       : true → treat id as a raw (non-numeric) id like "tt…"
- *   - nowLabel    : text for the top bar ("Now playing · …")
- *   - backHref    : route the Back button links to
- *   - prevHref    : (TV) link for the Previous-episode button, or null
- *   - nextHref    : (TV) link for the Next-episode button, or null
- *   - iframeTitle : accessibility title for the iframe
- *   - notice      : ReactNode shown as the ad-blocker notice
+ * The actual <iframe> is owned by GlobalPlayer (mounted above <Routes>) so it
+ * stays alive across navigation between /watch/* and the rest of the app
+ * without ever reloading or resetting to the provider thumbnail.
  */
 export default function VideoPlayer({
   type,
@@ -38,6 +22,8 @@ export default function VideoPlayer({
   episode,
   servers,
   rawId,
+  title,
+  poster,
   nowLabel,
   backHref,
   prevHref,
@@ -46,17 +32,73 @@ export default function VideoPlayer({
   notice,
 }) {
   const location = useLocation();
+  const slotRef = useRef(null);
   const {
+    media,
+    isMinimized,
+    setIsMinimized,
+    registerSlot,
+    clearSlot,
     servers: activeServers,
     activeServerId,
     selectServer,
-    source,
     imdbLoading,
-  } = useEmbedServer({ type, id, season, episode, servers, validateId: !rawId });
+    startPlayback,
+    updateMediaMeta,
+  } = usePlayer();
 
-  const [playerLoading, setPlayerLoading] = useState(true);
   // Track the third-party notice lifecycle: visible → fading → hidden.
   const [noticeState, setNoticeState] = useState('');
+
+  const validId = rawId
+    ? id != null && id !== ''
+    : id != null && !Number.isNaN(Number(id));
+  const seasonNum = season != null ? Number(season) : undefined;
+  const episodeNum = episode != null ? Number(episode) : undefined;
+  const validSeason = season == null || !Number.isNaN(seasonNum);
+  const validEpisode = episode == null || !Number.isNaN(episodeNum);
+  const isPlayable = validId && (type === 'tv' ? validSeason && validEpisode : true);
+
+  // Keep latest metadata in a ref so playback starts immediately without
+  // waiting for TMDb details or unminimizing when details arrive later.
+  const metaRef = useRef({ title, poster, iframeTitle });
+  metaRef.current = { title, poster, iframeTitle };
+
+  useEffect(() => {
+    if (!isPlayable) return;
+    startPlayback({
+      mediaId: id,
+      mediaType: type,
+      season: type === 'tv' ? seasonNum : undefined,
+      episode: type === 'tv' ? episodeNum : undefined,
+      servers,
+      rawId: Boolean(rawId),
+      ...metaRef.current,
+    });
+  }, [isPlayable, id, type, seasonNum, episodeNum, servers, rawId, startPlayback]);
+
+  useEffect(() => {
+    if (!isPlayable) return;
+    updateMediaMeta({
+      mediaId: id,
+      mediaType: type,
+      season: type === 'tv' ? seasonNum : undefined,
+      episode: type === 'tv' ? episodeNum : undefined,
+      rawId: Boolean(rawId),
+      title,
+      poster,
+      iframeTitle,
+    });
+  }, [isPlayable, id, type, seasonNum, episodeNum, rawId, title, poster, iframeTitle, updateMediaMeta]);
+
+  useLayoutEffect(() => {
+    const el = slotRef.current;
+    if (!isPlayable || !el) return undefined;
+    registerSlot(el);
+    return () => {
+      clearSlot(el);
+    };
+  }, [isPlayable, registerSlot, clearSlot]);
 
   useEffect(() => {
     const fade = setTimeout(() => setNoticeState('fading'), NOTE_VISIBLE_MS);
@@ -70,28 +112,28 @@ export default function VideoPlayer({
     };
   }, []);
 
-  // Reset the loading spinner whenever the source changes (e.g. a new server).
-  useEffect(() => {
-    setPlayerLoading(true);
-  }, [source]);
-
-  // Only show the IMDb-fetch spinner over the player when the ACTIVE server
-  // actually needs an IMDb id (avoids flashing on Server 1 / Server 3).
-  const activeServer = activeServers.find((s) => s.id === activeServerId);
-  const showSpinner = playerLoading || (imdbLoading && activeServer?.usesImdb);
-  const showSlowLoadingMessage = useDelayedLoadingMessage(
-    showSpinner,
-    `${activeServerId}:${source ?? ''}`,
-  );
   const backPathname = backHref?.split('?')[0];
   const restoreRouteScroll = backPathname
     ? hasPriorAppPath(location.key, backPathname)
     : false;
 
+  const handleResume = () => {
+    if (!isPlayable) return;
+    startPlayback({
+      mediaId: id,
+      mediaType: type,
+      season: type === 'tv' ? seasonNum : undefined,
+      episode: type === 'tv' ? episodeNum : undefined,
+      servers,
+      rawId: Boolean(rawId),
+      ...metaRef.current,
+    });
+  };
+
   return (
     <div className="relative flex min-h-screen flex-col bg-ink text-foreground">
-      {/* Always-visible top bar */}
-      <div className="flex items-center gap-3 border-b border-ink-border bg-ink-raised px-3 py-2.5 text-sm shadow-md">
+      {/* Always-visible top bar (kept above the docked GlobalPlayer iframe) */}
+      <div className="relative z-40 flex items-center gap-3 border-b border-ink-border bg-ink-raised px-3 py-2.5 text-sm shadow-md">
         <Link
           to={backHref}
           replace
@@ -177,53 +219,48 @@ export default function VideoPlayer({
         />
       </div>
 
-      {/* Player */}
-      <div className="relative flex-1 bg-ink">
-        {showSpinner && (
-          <div
-            role="status"
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-ink/80"
-          >
-            <span
-              className="h-10 w-10 animate-spin rounded-full border-4 border-brand border-t-transparent"
-              aria-hidden="true"
-            />
-            <span className="sr-only">Loading player…</span>
-            {showSlowLoadingMessage && (
-              <p className="max-w-sm px-6 text-center text-sm text-muted">
-                {SLOW_LOADING_MESSAGE}
+      {/* Player layout slot (GlobalPlayer docks its persistent iframe here) */}
+      <div ref={slotRef} className="relative flex-1 bg-ink">
+        {!isPlayable ? (
+          <div className="flex h-full min-h-[50vh] items-center justify-center px-6">
+            <div className="mx-auto max-w-xl text-center">
+              <h1 className="text-2xl font-black text-white">Player unavailable</h1>
+              <p className="mt-3 text-sm text-muted">
+                The source for this title could not be loaded. Try a different server.
               </p>
-            )}
-          </div>
-        )}
-
-        {source ? (
-          <iframe
-            key={source}
-            src={source}
-            title={iframeTitle}
-            className="absolute inset-0 block aspect-video h-full w-full border-0"
-            allow="autoplay; fullscreen; encrypted-media"
-            referrerPolicy="strict-origin-when-cross-origin"
-            allowFullScreen
-            onLoad={() => setPlayerLoading(false)}
-          />
-        ) : (
-          !showSpinner && (
-            <div className="flex h-full items-center justify-center px-6">
-              <div className="mx-auto max-w-xl text-center">
-                <h1 className="text-2xl font-black text-white">Player unavailable</h1>
-                <p className="mt-3 text-sm text-muted">
-                  The source for this title could not be loaded. Try a different server.
-                </p>
-              </div>
             </div>
-          )
-        )}
+          </div>
+        ) : !media ? (
+          <div className="flex h-full min-h-[50vh] items-center justify-center px-6">
+            <div className="mx-auto max-w-xl text-center">
+              <h1 className="text-2xl font-black text-white">Player closed</h1>
+              <button
+                type="button"
+                onClick={handleResume}
+                className="mt-4 inline-flex items-center rounded-md bg-brand px-5 py-2.5 text-sm font-bold text-white transition hover:bg-brand-dark"
+              >
+                Resume playback
+              </button>
+            </div>
+          </div>
+        ) : isMinimized ? (
+          <div className="flex h-full min-h-[50vh] items-center justify-center px-6">
+            <div className="mx-auto max-w-xl text-center">
+              <h1 className="text-2xl font-black text-white">Playing in mini-player</h1>
+              <button
+                type="button"
+                onClick={() => setIsMinimized(false)}
+                className="mt-4 inline-flex items-center rounded-md bg-brand px-5 py-2.5 text-sm font-bold text-white transition hover:bg-brand-dark"
+              >
+                Restore player
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* Third-party ad-blocker notice — auto-fades after a few seconds */}
-      {notice && noticeState !== 'hidden' && (
+      {notice && noticeState !== 'hidden' && !isMinimized && (
         <div
           role="status"
           className={`pointer-events-none absolute inset-x-0 bottom-0 z-30 bg-ink/90

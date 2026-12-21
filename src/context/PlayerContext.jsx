@@ -1,35 +1,95 @@
-import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+} from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { getServer } from '../services/servers';
+import useEmbedServer from '../hooks/useEmbedServer';
 
 const PlayerContext = createContext(null);
 
 const STORAGE_KEY_POS = 'flixhub.miniPlayerPosition';
-const DEFAULT_POS = { x: null, y: null }; // null means default CSS bottom-4 right-4
+const DEFAULT_POS = { x: null, y: null }; // null means default bottom-right CSS offset
+
+function isWatchPathname(pathname) {
+  return pathname === '/watch' || pathname.startsWith('/watch/');
+}
+
+function getMediaKey(item) {
+  if (!item) return null;
+  return [
+    String(item.mediaId ?? ''),
+    String(item.mediaType ?? ''),
+    String(item.season ?? ''),
+    String(item.episode ?? ''),
+    String(Boolean(item.rawId)),
+  ].join('|');
+}
+
+function getWatchPath(media) {
+  if (!media) return '/';
+  if (media.rawId) return `/watch/imdb/${media.mediaId}`;
+  if (media.mediaType === 'tv') {
+    return `/watch/tv/${media.mediaId}/${media.season}/${media.episode}`;
+  }
+  return `/watch/${media.mediaId}`;
+}
 
 export function PlayerProvider({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // media state: { mediaId, mediaType ('movie'|'tv'), season, episode, serverId, title, poster }
+  // media state: { mediaId, mediaType ('movie'|'tv'), season, episode, rawId, servers, title, poster, iframeTitle }
   const [media, setMedia] = useState(null);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [playerSize, setPlayerSize] = useState('medium'); // 'small' (w-64) or 'medium' (w-80)
+  const [playerSize, setPlayerSize] = useState('medium'); // 'small' | 'medium'
+  const [slotEl, setSlotEl] = useState(null);
   const [position, setPosition] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_POS);
-      return saved ? JSON.parse(saved) : DEFAULT_POS;
+      if (!saved) return DEFAULT_POS;
+      const parsed = JSON.parse(saved);
+      if (
+        parsed &&
+        (parsed.x === null || typeof parsed.x === 'number') &&
+        (parsed.y === null || typeof parsed.y === 'number')
+      ) {
+        return { x: parsed.x, y: parsed.y };
+      }
+      return DEFAULT_POS;
     } catch {
       return DEFAULT_POS;
     }
   });
 
-  // Track if we are on a watch page route
-  const isWatchRoute = location.pathname.startsWith('/watch');
+  // Single source of truth for the active embed server and iframe URL so
+  // VideoPlayer's dropdown and GlobalPlayer's persistent iframe stay in sync.
+  const {
+    servers,
+    activeServerId,
+    selectServer,
+    source,
+    imdbLoading,
+  } = useEmbedServer({
+    type: media?.mediaType,
+    id: media?.mediaId,
+    season: media?.season,
+    episode: media?.episode,
+    servers: media?.servers,
+    validateId: !media?.rawId,
+  });
 
-  // Automatically minimize when navigating away from watch routes if media is playing
+  // Match strictly /watch or /watch/* so routes like /watch-later and /watchlist
+  // do not get mistaken for active watch pages.
+  const isWatchRoute = isWatchPathname(location.pathname);
+
+  // Automatically minimize before paint when leaving a watch route while media is active.
   const prevIsWatchRef = useRef(isWatchRoute);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const wasWatch = prevIsWatchRef.current;
     prevIsWatchRef.current = isWatchRoute;
 
@@ -38,46 +98,68 @@ export function PlayerProvider({ children }) {
     }
   }, [isWatchRoute, media]);
 
-  // Expand when navigating back to watch route if we have media
-  useEffect(() => {
-    if (media && isWatchRoute) {
-      setIsMinimized(false);
-    }
-  }, [isWatchRoute, media]);
+  const registerSlot = useCallback((el) => {
+    setSlotEl((prev) => (prev === el ? prev : el));
+  }, []);
+
+  const clearSlot = useCallback((el) => {
+    setSlotEl((prev) => (prev === el ? null : prev));
+  }, []);
 
   const startPlayback = useCallback((newMedia) => {
+    if (!newMedia) return;
     setMedia((prev) => {
-      if (!newMedia) return prev;
-      const prevKey = prev
-        ? [
-            String(prev.mediaId ?? ''),
-            String(prev.mediaType ?? ''),
-            String(prev.season ?? ''),
-            String(prev.episode ?? ''),
-            String(prev.serverId ?? ''),
-          ].join('|')
-        : null;
-      const nextKey = [
-        String(newMedia.mediaId ?? ''),
-        String(newMedia.mediaType ?? ''),
-        String(newMedia.season ?? ''),
-        String(newMedia.episode ?? ''),
-        String(newMedia.serverId ?? 'server1'),
-      ].join('|');
-
+      const prevKey = getMediaKey(prev);
+      const nextKey = getMediaKey(newMedia);
       if (prev && prevKey === nextKey) {
-        return prev;
+        const nextTitle = newMedia.title ?? prev.title;
+        const nextPoster = newMedia.poster ?? prev.poster;
+        const nextIframeTitle = newMedia.iframeTitle ?? prev.iframeTitle;
+        const nextServers = newMedia.servers ?? prev.servers;
+        if (
+          nextTitle === prev.title &&
+          nextPoster === prev.poster &&
+          nextIframeTitle === prev.iframeTitle &&
+          nextServers === prev.servers
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          title: nextTitle,
+          poster: nextPoster,
+          iframeTitle: nextIframeTitle,
+          servers: nextServers,
+        };
       }
-      return {
-        serverId: 'server1',
-        ...newMedia,
-      };
+      return { ...newMedia };
     });
     setIsMinimized(false);
   }, []);
 
-  const changeServer = useCallback((serverId) => {
-    setMedia((prev) => (prev ? { ...prev, serverId } : null));
+  const updateMediaMeta = useCallback((patch) => {
+    if (!patch) return;
+    setMedia((prev) => {
+      if (!prev) return prev;
+      if (getMediaKey(prev) !== getMediaKey(patch)) return prev;
+      const nextTitle = patch.title !== undefined ? patch.title : prev.title;
+      const nextPoster = patch.poster !== undefined ? patch.poster : prev.poster;
+      const nextIframeTitle =
+        patch.iframeTitle !== undefined ? patch.iframeTitle : prev.iframeTitle;
+      if (
+        nextTitle === prev.title &&
+        nextPoster === prev.poster &&
+        nextIframeTitle === prev.iframeTitle
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        title: nextTitle,
+        poster: nextPoster,
+        iframeTitle: nextIframeTitle,
+      };
+    });
   }, []);
 
   const closePlayer = useCallback(() => {
@@ -89,16 +171,15 @@ export function PlayerProvider({ children }) {
     if (isMinimized) {
       setIsMinimized(false);
       if (media) {
-        if (media.mediaType === 'tv') {
-          navigate(`/watch/tv/${media.mediaId}/${media.season}/${media.episode}`);
-        } else {
-          navigate(`/watch/${media.mediaId}`);
+        const targetPath = getWatchPath(media);
+        if (location.pathname !== targetPath) {
+          navigate(targetPath);
         }
       }
     } else {
       setIsMinimized(true);
     }
-  }, [isMinimized, media, navigate]);
+  }, [isMinimized, media, location.pathname, navigate]);
 
   // Persist position
   useEffect(() => {
@@ -130,11 +211,20 @@ export function PlayerProvider({ children }) {
         setPlayerSize,
         position,
         setPosition,
+        slotEl,
+        registerSlot,
+        clearSlot,
+        servers,
+        activeServerId,
+        selectServer,
+        source,
+        imdbLoading,
         startPlayback,
-        changeServer,
+        updateMediaMeta,
         closePlayer,
         toggleExpand,
         isWatchRoute,
+        getMediaKey,
       }}
     >
       {children}

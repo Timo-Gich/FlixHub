@@ -4,7 +4,6 @@ import VideoPlayer from '../components/VideoPlayer';
 import { fetchMovieDetails } from '../services/tmdbService';
 import { useMovieData } from '../hooks/useMovieData';
 import { useLibrary } from '../hooks/useLibrary.jsx';
-import { usePlayer } from '../context/PlayerContext';
 
 /**
  * /watch/:id - movie player with a server selector (2Embed / VidSrc / VidCore).
@@ -13,7 +12,6 @@ import { usePlayer } from '../context/PlayerContext';
 export default function WatchPage() {
   const { id } = useParams();
   const { logPlayed, updateProgress } = useLibrary();
-  const { startPlayback } = usePlayer();
   const hasValidId = id !== undefined && !Number.isNaN(Number(id));
 
   // Load the real title so the top bar can show it after "Now playing".
@@ -21,22 +19,6 @@ export default function WatchPage() {
     () => fetchMovieDetails(id),
     [id],
   );
-
-  // Register this title with the global mini-player so playback survives
-  // navigation away from the watch route (the mini-player takes over once
-  // minimized / the user leaves /watch). GlobalPlayer defers to VideoPlayer
-  // while on a watch route, so this only surfaces as the mini-player.
-  useEffect(() => {
-    if (hasValidId && details?.id) {
-      startPlayback({
-        mediaId: id,
-        mediaType: 'movie',
-        serverId: 'server1',
-        title: details.title,
-        poster: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : null,
-      });
-    }
-  }, [id, details?.id, hasValidId, startPlayback]);
 
   // Auto-log to history once the movie is known (fires on "play").
   useEffect(() => {
@@ -82,10 +64,16 @@ export default function WatchPage() {
     </p>
   );
 
+  const poster = details?.poster_path
+    ? `https://image.tmdb.org/t/p/w500${details.poster_path}`
+    : null;
+
   return (
     <VideoPlayer
       type="movie"
       id={id}
+      title={details?.title || (hasValidId ? `Movie #${id}` : 'Movie')}
+      poster={poster}
       nowLabel={nowLabel}
       backHref={backHref}
       iframeTitle={iframeTitle}

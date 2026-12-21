@@ -71,6 +71,8 @@ export default function ImdbWatchPage() {
       episode={episode}
       servers={IMDB_VIDSRC}
       rawId
+      title={title}
+      poster={state?.poster || found?.poster || null}
       nowLabel={nowLabel}
       backHref={backHref}
       iframeTitle={iframeTitle}

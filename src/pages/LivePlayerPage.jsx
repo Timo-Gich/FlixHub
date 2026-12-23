@@ -45,6 +45,7 @@ return (
         channel={channel}
         missing={missing}
         backHref="/live"
+        liveSource="iptv"
         servers={IPTV_SERVERS}
         defaultServerId="iptv"
       />

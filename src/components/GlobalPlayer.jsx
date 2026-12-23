@@ -1,6 +1,10 @@
-import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { Suspense, lazy, useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { usePlayer } from '../context/PlayerContext';
 import useDelayedLoadingMessage, { SLOW_LOADING_MESSAGE } from '../hooks/useDelayedLoadingMessage';
+
+// Lazy-load the Vidstack/HLS stage so it stays out of the initial bundle
+// until a live HLS channel is actually played.
+const LiveHlsStage = lazy(() => import('./LiveHlsStage'));
 
 const DESKTOP_BREAKPOINT = 768;
 const SMALL_WIDTH = 400;
@@ -33,14 +37,23 @@ export default function GlobalPlayer() {
     slotEl,
     servers: activeServers,
     activeServerId,
+    streamType,
     source,
+    hlsSource,
     imdbLoading,
     closePlayer,
     toggleExpand,
-    isWatchRoute,
+    isMediaRoute,
   } = usePlayer();
 
-  const { mediaType, season, episode, title, iframeTitle: customIframeTitle } = media ?? {};
+  const {
+    mediaType,
+    season,
+    episode,
+    title,
+    iframeTitle: customIframeTitle,
+    backHref,
+  } = media ?? {};
 
   const [playerLoading, setPlayerLoading] = useState(Boolean(source));
   const [isDragging, setIsDragging] = useState(false);
@@ -62,7 +75,7 @@ export default function GlobalPlayer() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const isDocked = isWatchRoute && !isMinimized;
+  const isDocked = isMediaRoute && !isMinimized;
 
   useLayoutEffect(() => {
     if (!isDocked || !slotEl) {
@@ -108,8 +121,12 @@ export default function GlobalPlayer() {
     };
   }, [isDocked, slotEl]);
 
+  const isLive = mediaType === 'live';
+  const isHls = isLive && streamType === 'hls';
+
   const activeServer = activeServers.find((s) => s.id === activeServerId);
-  const showSpinner = Boolean(source) && (playerLoading || (imdbLoading && activeServer?.usesImdb));
+  const showSpinner =
+    !isHls && Boolean(source) && (playerLoading || (imdbLoading && activeServer?.usesImdb));
   const showSlowLoadingMessage = useDelayedLoadingMessage(
     showSpinner,
     `${activeServerId}:${source ?? ''}`,
@@ -167,12 +184,15 @@ export default function GlobalPlayer() {
 
   const iframeTitle =
     customIframeTitle ||
-    (mediaType === 'tv'
-      ? `${title || 'Series'} S${season} E${episode} player`
-      : `${title || 'Movie'} player`);
+    (isLive
+      ? `${title || 'Channel'} player`
+      : mediaType === 'tv'
+        ? `${title || 'Series'} S${season} E${episode} player`
+        : `${title || 'Movie'} player`);
 
-  const displayTitle =
-    mediaType === 'tv'
+  const displayTitle = isLive
+    ? `Live · ${title || 'Channel'}`
+    : mediaType === 'tv'
       ? `${title || 'Series'} · S${season} E${episode}`
       : title || 'Movie';
 
@@ -223,13 +243,15 @@ export default function GlobalPlayer() {
       aria-label={`Video player: ${displayTitle}`}
       className={
         isDocked
-          ? 'fixed z-20 flex flex-col overflow-hidden bg-ink'
+          ? isLive
+            ? 'fixed z-20 flex flex-col overflow-hidden rounded-lg bg-black'
+            : 'fixed z-20 flex flex-col overflow-hidden bg-ink'
           : 'fixed z-[65] flex flex-col overflow-hidden rounded-lg bg-ink shadow-2xl ring-1 ring-ink-border'
       }
       style={containerStyle}
     >
       {/* Keep header / stage / resize handle in stable sibling slots so the
-          iframe DOM node is never inserted, removed, or reparented on toggle. */}
+          player DOM node is never inserted, removed, or reparented on toggle. */}
       <div
         key="mini-header"
         onPointerDown={handlePointerDown}
@@ -242,7 +264,15 @@ export default function GlobalPlayer() {
             : 'flex shrink-0 select-none items-center justify-between bg-ink-raised px-2.5 py-1.5 text-xs text-white cursor-grab active:cursor-grabbing'
         }
       >
-        <span className="truncate pr-2 font-medium">{displayTitle}</span>
+        <span className="flex min-w-0 items-center gap-1.5 pr-2 font-medium">
+          {isLive && (
+            <span
+              className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-brand-light"
+              aria-hidden="true"
+            />
+          )}
+          <span className="truncate">{displayTitle}</span>
+        </span>
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
@@ -279,8 +309,8 @@ export default function GlobalPlayer() {
         key="player-stage"
         className={
           isDocked
-            ? 'relative min-h-0 w-full flex-1 bg-ink'
-            : 'relative aspect-video w-full bg-ink'
+            ? `relative min-h-0 w-full flex-1 ${isLive ? 'bg-black' : 'bg-ink'}`
+            : `relative aspect-video w-full ${isLive ? 'bg-black' : 'bg-ink'}`
         }
       >
         {showSpinner && (
@@ -305,7 +335,30 @@ export default function GlobalPlayer() {
           </div>
         )}
 
-        {source ? (
+        {isHls ? (
+          <Suspense
+            fallback={
+              <div className="absolute inset-0 flex items-center justify-center bg-black">
+                <span
+                  className={
+                    isDocked
+                      ? 'h-10 w-10 animate-spin rounded-full border-4 border-brand border-t-transparent'
+                      : 'h-8 w-8 animate-spin rounded-full border-4 border-brand border-t-transparent'
+                  }
+                  aria-hidden="true"
+                />
+                <span className="sr-only">Loading live player…</span>
+              </div>
+            }
+          >
+            <LiveHlsStage
+              src={hlsSource}
+              backHref={backHref || '/live'}
+              isDocked={isDocked}
+              isDragging={isDragging}
+            />
+          </Suspense>
+        ) : source ? (
           <iframe
             key={source}
             src={source}
@@ -325,7 +378,9 @@ export default function GlobalPlayer() {
                 </h1>
                 {isDocked && (
                   <p className="mt-3 text-sm text-muted">
-                    The source for this title could not be loaded. Try a different server.
+                    {isLive
+                      ? 'The source for this channel could not be loaded. Try a different server.'
+                      : 'The source for this title could not be loaded. Try a different server.'}
                   </p>
                 )}
               </div>

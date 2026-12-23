@@ -14,6 +14,7 @@ export default function DaddyLivePlayerPage() {
         channel={channel}
         missing={!channel}
         backHref="/live/daddylive"
+        liveSource="daddylive"
         servers={DADDYLIVE_SERVERS}
         defaultServerId="daddylive-server1"
         serverPreferenceKey="preferredDaddyLiveServer"

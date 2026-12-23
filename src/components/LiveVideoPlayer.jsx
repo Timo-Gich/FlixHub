@@ -1,195 +1,170 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  MediaPlayer,
-  MediaProvider,
-} from '@vidstack/react';
-import Hls from 'hls.js';
-import {
-  DefaultVideoLayout,
-  defaultLayoutIcons,
-} from '@vidstack/react/player/layouts/default';
-import '@vidstack/react/player/styles/base.css';
-import '@vidstack/react/player/styles/default/theme.css';
-import '@vidstack/react/player/styles/default/layouts/video.css';
 import useAppBack from '../hooks/useAppBack';
-import useDelayedLoadingMessage, { SLOW_LOADING_MESSAGE } from '../hooks/useDelayedLoadingMessage';
+import { usePlayer } from '../context/PlayerContext';
 import ServerDropdown from './ServerDropdown';
 
-const STARTUP_TIMEOUT_MS = 90000;
-const STARTUP_RETRY_DELAYS_MS = [5000, 10000, 15000, 20000];
-const STALL_RECOVERY_TIMEOUT_MS = 12000;
-
-const HLS_CONFIG = {
-  liveSyncDurationCount: 4,
-  liveMaxLatencyDurationCount: 8,
-  maxBufferLength: 30,
-  maxMaxBufferLength: 60,
-  backBufferLength: 30,
-  initialLiveManifestSize: 1,
-  lowLatencyMode: false,
-  maxLiveSyncPlaybackRate: 1.5,
-  enableWorker: true,
-  fragLoadingMaxRetry: 6,
-  manifestLoadingMaxRetry: 4,
-};
-
+/**
+ * Shared Live TV player chrome with a server dropdown and layout slot.
+ *
+ * The actual player (iframe for DaddyLive or lazy Vidstack/HLS for IPTV) is
+ * owned by GlobalPlayer (mounted above <Routes>) so playback continues in the
+ * mini-player when the user navigates away without reloading or dropping audio.
+ */
 export default function LiveVideoPlayer({
   channel,
   backHref,
-  servers,
+  liveSource,
+  servers = [],
   defaultServerId,
   serverPreferenceKey,
   missing = false,
 }) {
   const goBack = useAppBack();
-  const [activeServerId, setActiveServerId] = useState(() => {
-    const storedServerId = serverPreferenceKey
-      ? localStorage.getItem(serverPreferenceKey)
-      : null;
-    return servers.some((server) => server.id === storedServerId)
-      ? storedServerId
-      : defaultServerId;
-  });
-  const [status, setStatus] = useState('loading');
-  const [retryKey, setRetryKey] = useState(0);
-  const [startupAttempt, setStartupAttempt] = useState(0);
-  const [loadedIframeSrc, setLoadedIframeSrc] = useState(null);
+  const slotRef = useRef(null);
   const [showDaddyLiveDisclaimer, setShowDaddyLiveDisclaimer] = useState(true);
-  const startedRef = useRef(false);
-  const startupRetryCountRef = useRef(0);
-  const startupRetryTimerRef = useRef(null);
-  const stallRecoveryTimerRef = useRef(null);
-  const hlsRef = useRef(null);
-  const activeServer = servers.find((server) => server.id === activeServerId) || servers[0];
-  const playerSrc = channel && activeServer
-    ? activeServer.urlBuilder(channel.id, channel)
-    : '';
-  const iframeLoading = Boolean(
-    channel && activeServer?.type === 'iframe' && loadedIframeSrc !== playerSrc,
-  );
-  const showSlowLoadingMessage = useDelayedLoadingMessage(iframeLoading, playerSrc);
+  const {
+    media,
+    isMinimized,
+    setIsMinimized,
+    registerSlot,
+    clearSlot,
+    servers: playerServers,
+    activeServerId: playerActiveServerId,
+    selectServer,
+    startPlayback,
+    updateMediaMeta,
+    getMediaKey,
+  } = usePlayer();
 
-  useEffect(() => {
-    if (!servers.some((server) => server.id === activeServerId)) {
-      setActiveServerId(defaultServerId || servers[0]?.id);
-    }
-  }, [activeServerId, defaultServerId, servers]);
+  const resolvedLiveSource =
+    liveSource || (backHref?.startsWith('/live/daddylive') ? 'daddylive' : 'iptv');
 
-  useEffect(() => {
-    if (serverPreferenceKey && servers.some((server) => server.id === activeServerId)) {
-      localStorage.setItem(serverPreferenceKey, activeServerId);
-    }
-  }, [activeServerId, serverPreferenceKey, servers]);
-
-  useEffect(() => {
-    clearTimeout(startupRetryTimerRef.current);
-    startupRetryTimerRef.current = null;
-    if (activeServer?.type !== 'hls' || !playerSrc || !channel) {
-      setStatus('loading');
-      return undefined;
-    }
-
-    startedRef.current = false;
-    startupRetryCountRef.current = 0;
-    hlsRef.current = null;
-    setStatus('loading');
-    const timer = setTimeout(() => {
-      if (!startedRef.current) setStatus('unavailable');
-    }, STARTUP_TIMEOUT_MS);
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(startupRetryTimerRef.current);
-      clearTimeout(stallRecoveryTimerRef.current);
-      startupRetryTimerRef.current = null;
-      stallRecoveryTimerRef.current = null;
-      hlsRef.current = null;
-    };
-  }, [activeServer?.type, channel?.id, playerSrc, retryKey]);
-
-  const clearStallRecovery = () => {
-    clearTimeout(stallRecoveryTimerRef.current);
-    stallRecoveryTimerRef.current = null;
-  };
-
-  const markActive = () => {
-    startedRef.current = true;
-    startupRetryCountRef.current = 0;
-    clearTimeout(startupRetryTimerRef.current);
-    startupRetryTimerRef.current = null;
-    clearStallRecovery();
-    setStatus('healthy');
-  };
-
-  const scheduleStallRecovery = () => {
-    if (stallRecoveryTimerRef.current) return;
-    setStatus('loading');
-    stallRecoveryTimerRef.current = setTimeout(() => {
-      stallRecoveryTimerRef.current = null;
-      const hls = hlsRef.current;
-      const media = hls?.media;
-      if (!hls || !media || media.paused || media.readyState >= 3) return;
-      hls.stopLoad();
-      hls.startLoad(-1);
-    }, STALL_RECOVERY_TIMEOUT_MS);
-  };
-
-  const scheduleStartupRetry = () => {
-    if (startedRef.current || startupRetryTimerRef.current) return;
-    const retryDelay = STARTUP_RETRY_DELAYS_MS[startupRetryCountRef.current];
-    if (retryDelay === undefined) return;
-    startupRetryCountRef.current += 1;
-    startupRetryTimerRef.current = setTimeout(() => {
-      startupRetryTimerRef.current = null;
-      if (!startedRef.current) setStartupAttempt((attempt) => attempt + 1);
-    }, retryDelay);
-  };
-
-  const onHlsInstance = (event) => {
-    const hls = event.detail;
-    if (!hls) return;
-    hlsRef.current = hls;
-    hls.on(Hls.Events.ERROR, (_event, data) => {
-      if (!data?.fatal) return;
-      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-        hls.startLoad(-1);
-      } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-        hls.recoverMediaError();
-      } else {
-        retryStream();
+  const isPlayable = Boolean(channel) && !missing;
+  const mediaDescriptor = isPlayable
+    ? {
+        mediaId: channel.id,
+        mediaType: 'live',
+        liveSource: resolvedLiveSource,
       }
-    });
+    : null;
+  const isThisMediaActive = Boolean(
+    media && mediaDescriptor && getMediaKey(media) === getMediaKey(mediaDescriptor),
+  );
+
+  const metaRef = useRef({
+    channel,
+    servers,
+    defaultServerId,
+    serverPreferenceKey,
+    backHref,
+  });
+  metaRef.current = {
+    channel,
+    servers,
+    defaultServerId,
+    serverPreferenceKey,
+    backHref,
   };
 
-  const retryStream = () => {
-    clearTimeout(startupRetryTimerRef.current);
-    startupRetryTimerRef.current = null;
-    clearStallRecovery();
-    startupRetryCountRef.current = 0;
-    startedRef.current = false;
-    setStatus('loading');
-    setRetryKey((key) => key + 1);
+  useEffect(() => {
+    if (!isPlayable || !channel) return;
+    const {
+      servers: currentServers,
+      defaultServerId: currentDefaultServerId,
+      serverPreferenceKey: currentPrefKey,
+      backHref: currentBackHref,
+    } = metaRef.current;
+    startPlayback({
+      mediaId: channel.id,
+      mediaType: 'live',
+      liveSource: resolvedLiveSource,
+      channel,
+      servers: currentServers,
+      defaultServerId: currentDefaultServerId,
+      serverPreferenceKey: currentPrefKey,
+      backHref: currentBackHref,
+      title: channel.name,
+      poster: channel.logo || null,
+      iframeTitle: `${channel.name} player`,
+    });
+  }, [isPlayable, channel?.id, resolvedLiveSource, startPlayback]);
+
+  useEffect(() => {
+    if (!isPlayable || !channel) return;
+    updateMediaMeta({
+      mediaId: channel.id,
+      mediaType: 'live',
+      liveSource: resolvedLiveSource,
+      channel,
+      title: channel.name,
+      poster: channel.logo || null,
+      iframeTitle: `${channel.name} player`,
+    });
+  }, [isPlayable, channel, resolvedLiveSource, updateMediaMeta]);
+
+  useLayoutEffect(() => {
+    const el = slotRef.current;
+    if (!isPlayable || !el) return undefined;
+    registerSlot(el);
+    return () => {
+      clearSlot(el);
+    };
+  }, [isPlayable, registerSlot, clearSlot]);
+
+  const dropdownServers = isThisMediaActive ? playerServers : servers;
+  const activeServerId = isThisMediaActive
+    ? playerActiveServerId
+    : (defaultServerId || servers[0]?.id);
+  const activeServer =
+    dropdownServers.find((server) => server.id === activeServerId) || dropdownServers[0];
+
+  const handleResume = () => {
+    if (!isPlayable || !channel) return;
+    startPlayback({
+      mediaId: channel.id,
+      mediaType: 'live',
+      liveSource: resolvedLiveSource,
+      channel,
+      servers,
+      defaultServerId,
+      serverPreferenceKey,
+      backHref,
+      title: channel.name,
+      poster: channel.logo || null,
+      iframeTitle: `${channel.name} player`,
+    });
   };
 
   return (
     <>
-      <div className="flex items-center gap-3 border-b border-ink-border bg-ink-raised px-3 py-2.5 text-sm shadow-md">
+      <div className="relative z-40 flex items-center gap-3 border-b border-ink-border bg-ink-raised px-3 py-2.5 text-sm shadow-md">
         <button
           type="button"
           onClick={goBack}
           className="inline-flex w-fit shrink-0 items-center gap-2 rounded-md bg-ink-raised px-3 py-1.5 font-semibold text-white ring-1 ring-ink-border transition hover:bg-brand"
         >
-          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor"
-               strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
             <path d="M19 12H5M12 19l-7-7 7-7" />
           </svg>
           Back to Live TV
         </button>
-        <span className="min-w-0 flex-1 truncate text-muted">Live · {channel?.name || 'Channel'}</span>
+        <span className="min-w-0 flex-1 truncate text-muted">
+          Live · {channel?.name || 'Channel'}
+        </span>
         <ServerDropdown
-          servers={servers}
+          servers={dropdownServers}
           activeServerId={activeServer?.id}
-          onSelect={setActiveServerId}
+          onSelect={isThisMediaActive ? selectServer : () => {}}
         />
       </div>
 
@@ -215,14 +190,21 @@ export default function LiveVideoPlayer({
               </button>
             </div>
           )}
-        <div className="relative aspect-video overflow-hidden rounded-lg border border-ink-border bg-black">
+        {/* Player layout slot (GlobalPlayer docks its persistent player here) */}
+        <div
+          ref={slotRef}
+          className="relative aspect-video overflow-hidden rounded-lg border border-ink-border bg-black"
+        >
           {missing && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
               <p className="text-2xl font-black text-white">Channel not found</p>
               <p className="max-w-md text-sm text-muted">
                 We couldn’t find that channel. It may have been removed from the live TV feed.
               </p>
-              <Link to={backHref} className="rounded-md bg-brand px-6 py-2.5 text-sm font-bold text-white transition hover:bg-brand-dark">
+              <Link
+                to={backHref}
+                className="rounded-md bg-brand px-6 py-2.5 text-sm font-bold text-white transition hover:bg-brand-dark"
+              >
                 Browse Live TV
               </Link>
             </div>
@@ -230,96 +212,37 @@ export default function LiveVideoPlayer({
 
           {!channel && !missing && (
             <div className="absolute inset-0 flex items-center justify-center">
-              <span className="h-10 w-10 animate-spin rounded-full border-4 border-brand border-t-transparent" aria-hidden="true" />
+              <span
+                className="h-10 w-10 animate-spin rounded-full border-4 border-brand border-t-transparent"
+                aria-hidden="true"
+              />
               <span className="sr-only">Loading channel…</span>
             </div>
           )}
 
-          {channel && activeServer?.type === 'iframe' && (
-            <>
-              <iframe
-                key={playerSrc}
-                src={playerSrc}
-                title={`${channel.name} player`}
-                className="absolute inset-0 block h-full w-full border-0"
-                allow="autoplay; fullscreen; encrypted-media"
-                referrerPolicy="strict-origin-when-cross-origin"
-                allowFullScreen
-                onLoad={() => setLoadedIframeSrc(playerSrc)}
-              />
-              {loadedIframeSrc !== playerSrc && (
-                <div
-                  role="status"
-                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-ink/80"
-                >
-                  <span
-                    className="h-10 w-10 animate-spin rounded-full border-4 border-brand border-t-transparent"
-                    aria-hidden="true"
-                  />
-                  <span className="sr-only">Loading player…</span>
-                  {showSlowLoadingMessage && (
-                    <p className="max-w-sm px-6 text-center text-sm text-muted">
-                      {SLOW_LOADING_MESSAGE}
-                    </p>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-
-          {channel && activeServer?.type === 'hls' && status === 'unavailable' && (
+          {isPlayable && !media && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
-              <p className="text-2xl font-black text-white">This channel is currently unavailable</p>
-              <p className="max-w-md text-sm text-muted">
-                Live streams go offline from time to time. Try again or come back in a moment.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={retryStream}
-                  className="rounded-md bg-brand px-6 py-2.5 text-sm font-bold text-white transition hover:bg-brand-dark"
-                >
-                  Try again
-                </button>
-                <Link
-                  to={backHref}
-                  className="rounded-md border border-ink-border bg-ink-raised px-6 py-2.5 text-sm font-semibold text-white transition hover:border-brand hover:bg-brand"
-                >
-                  Try Another Channel
-                </Link>
-              </div>
+              <h1 className="text-2xl font-black text-white">Player closed</h1>
+              <button
+                type="button"
+                onClick={handleResume}
+                className="inline-flex items-center rounded-md bg-brand px-5 py-2.5 text-sm font-bold text-white transition hover:bg-brand-dark"
+              >
+                Resume playback
+              </button>
             </div>
           )}
 
-          {channel && activeServer?.type === 'hls' && status !== 'unavailable' && playerSrc && (
-            <MediaPlayer
-              key={`${playerSrc}#retry-${retryKey}#attempt-${startupAttempt}`}
-              src={playerSrc}
-              playsInline
-              autoPlay
-              onCanPlay={markActive}
-              onPlaying={markActive}
-              onTimeUpdate={markActive}
-              onError={scheduleStartupRetry}
-              onStalled={scheduleStallRecovery}
-              onWaiting={scheduleStallRecovery}
-              onHlsInstance={onHlsInstance}
-            >
-              <MediaProvider library={Hls} config={HLS_CONFIG} />
-              <DefaultVideoLayout icons={defaultLayoutIcons} noScrubber={false} />
-            </MediaPlayer>
-          )}
-
-          {channel && activeServer?.type === 'hls' && status === 'loading' && playerSrc && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <span className="h-10 w-10 animate-spin rounded-full border-4 border-brand border-t-transparent" aria-hidden="true" />
-              <span className="sr-only">Connecting to live stream…</span>
-            </div>
-          )}
-
-          {channel && activeServer?.type === 'hls' && !playerSrc && (
-            <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-muted">
-              No HLS stream is configured for this channel.
+          {isPlayable && isThisMediaActive && isMinimized && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
+              <h1 className="text-2xl font-black text-white">Playing in mini-player</h1>
+              <button
+                type="button"
+                onClick={() => setIsMinimized(false)}
+                className="inline-flex items-center rounded-md bg-brand px-5 py-2.5 text-sm font-bold text-white transition hover:bg-brand-dark"
+              >
+                Restore player
+              </button>
             </div>
           )}
         </div>
